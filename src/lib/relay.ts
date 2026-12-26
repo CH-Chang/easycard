@@ -32,11 +32,11 @@ export interface Captcha {
 
 export const fetchCaptcha = () => post<Captcha>('session', {})
 
-export async function submitQuery(body: { session: string; cardId: string; birthday: string; captcha: string; start: string; end: string }) {
+export async function submitQuery(body: { session: string; cardId: string; birthday: string; captcha: string; range: 'date3m' | 'date1y'; start: string; end: string }) {
   // See the note on tokens in relay/worker.ts.
   for (let attempt = 1; ; attempt++) {
     try {
-      return await post<{ html: string }>('query', body)
+      return await post<{ html: string; lost: boolean; trace: string }>('query', body)
     } catch (e) {
       if (!(e instanceof RelayError) || e.code !== 'token' || attempt === 6) throw e
     }

@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, ExternalLink, Search, TrainFront } from 'lucide-react'
+import { ChevronDown, ExternalLink, MapPin, Search, TrainFront } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { MonthReport, Rebate, Settings } from '../lib/analyze'
 import { isTopUp, modeOf } from '../lib/analyze'
 import { monthLabel } from '../lib/dates'
-import { CITIES, PASS_SOURCE } from '../lib/rules'
+import { PASS_SOURCE, REGIONS } from '../lib/rules'
 import { MODES, type Mode } from '../lib/types'
 import { Button, Heading, Money, Reveal, Segmented, Switch } from './ui'
 
@@ -72,7 +72,7 @@ function DailyChart({ report }: { report: MonthReport }) {
   )
 }
 
-export function Verdict({ report, months, month, setMonth, demo }: { report: MonthReport; months: string[]; month: string; setMonth: (m: string) => void; demo: boolean }) {
+export function Verdict({ report, months, month, setMonth, city, setCity, demo }: { report: MonthReport; months: string[]; month: string; setMonth: (m: string) => void; city: string; setCity: (c: string) => void; demo: boolean }) {
   const verdict = verdictOf(report)
   const top = Math.max(1, ...report.byMode.map((m) => m.spend))
   return (
@@ -86,6 +86,14 @@ export function Verdict({ report, months, month, setMonth, demo }: { report: Mon
             </motion.button>
           ))}
         </div>
+        <label className="group relative flex min-h-13 items-center gap-1.5 rounded-full bg-white pr-4 pl-5 font-bold shadow-lift transition-shadow focus-within:ring-3 focus-within:ring-lamp hover:shadow-high">
+          <MapPin size={18} className="text-red transition-transform duration-300 group-hover:-translate-y-1" />
+          <span className="text-soft">我主要在</span>
+          <select aria-label="主要搭車的縣市" className="min-h-11 bg-transparent font-bold text-blue outline-none" value={city} onChange={(e) => setCity(e.target.value)}>
+            {REGIONS.map((r) => <optgroup key={r.name} label={r.name}>{r.cities.map((c) => <option key={c}>{c}</option>)}</optgroup>)}
+          </select>
+          <span className="text-soft">搭車</span>
+        </label>
         {demo && <span className="rounded-full bg-lamp px-4 py-2 text-sm font-bold">示範資料，不是真的紀錄</span>}
         {!report.complete && <span className="rounded-full bg-white px-4 py-2 text-sm font-bold text-soft">這個月的紀錄還不完整，金額是目前累計</span>}
       </div>
@@ -197,11 +205,7 @@ export function Rebates({ report, settings, update }: { report: MonthReport; set
       <Heading id="rebates" title="搭到第幾站，回饋就有多少">列車停在你 {monthLabel(report.month)}的搭乘次數，每一站是一個回饋級距。</Heading>
       <Reveal className="panel mb-6 flex flex-wrap items-center gap-x-8 gap-y-3 p-5">
         <Switch checked={settings.tpass} onChange={(tpass) => update({ tpass })}>已登錄 TPASS 常客優惠</Switch>
-        {settings.tpass ? (
-          <label className="flex flex-wrap items-center gap-2 text-sm font-bold">登錄日期（隔天起算，早就登錄可不填）
-            <input type="date" className="field num !w-auto !py-2" value={settings.tpassSince} onChange={(e) => update({ tpassSince: e.target.value })} />
-          </label>
-        ) : (
+        {!settings.tpass && (
           <p className="text-sm text-soft">免費，但不能回溯，登錄隔天才開始累計。<a className="link" href="https://tpass.thb.gov.tw/" target="_blank" rel="noreferrer">前往登錄</a></p>
         )}
       </Reveal>
@@ -231,10 +235,21 @@ export function Passes({ report, settings, update }: { report: MonthReport; sett
     <section id="passes" aria-labelledby="passes-title" className={SHELL}>
       <Heading id="passes" title="如果改買月票呢">用你 {monthLabel(report.month)}的搭乘紀錄，算出每種買法的整月花費。</Heading>
       <Reveal className="panel p-6">
-        <div className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-3">
-          <label className="flex items-center gap-3 font-bold">主要搭車的縣市
-            <select className="field !w-auto !py-2" value={settings.city} onChange={(e) => update({ city: e.target.value })}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select>
-          </label>
+        <h3 className="text-lg font-bold">你主要在哪裡搭車？</h3>
+        <div className="mt-3 mb-6 grid gap-2">
+          {REGIONS.map((region) => (
+            <div key={region.name} role="group" aria-label={region.name} className="flex flex-wrap items-center gap-2">
+              <span className="w-full text-sm font-bold text-soft sm:w-20">{region.name}</span>
+              {region.cities.map((c) => (
+                <motion.button key={c} type="button" aria-pressed={c === settings.city} onClick={() => update({ city: c })} whileHover={{ y: -3 }} whileTap={{ scale: 0.88 }} className={`relative min-h-11 rounded-full px-4 font-bold transition-colors ${c === settings.city ? 'text-white' : 'bg-sky hover:text-blue'}`}>
+                  {c === settings.city && <motion.span layoutId="city" className="absolute inset-0 rounded-full bg-blue" transition={{ type: 'spring', stiffness: 380, damping: 30 }} />}
+                  <span className="relative">{c}</span>
+                </motion.button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="mb-4 empty:hidden">
           {resident && <Switch checked={settings.resident} onChange={(v) => update({ resident: v })}>我是{resident.city}</Switch>}
         </div>
         <ul className="grid gap-2">
@@ -302,7 +317,7 @@ export function Rides({ report, settings, update }: { report: MonthReport; setti
               <motion.li key={t.id} layout="position" initial={{ opacity: 0, x: -24 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} exit={{ opacity: 0, x: 24 }} whileHover={{ x: 6 }} className="flex items-center gap-4 border-b border-rule py-3 last:border-0">
                 <span className="num w-24 shrink-0 text-sm text-soft">{t.time.slice(5, 10).replace('-', '/')} {t.time.slice(11, 16)}</span>
                 <span className="min-w-0 flex-1"><b className="block truncate">{t.location || t.provider}</b><span className="block truncate text-sm text-soft">{isTopUp(t) ? t.kind : MODES[modeOf(t, settings.overrides)].label}　{t.provider}</span></span>
-                <span className="text-right"><b className={`num text-lg ${isTopUp(t) ? 'text-[#0a6b4e]' : ''}`}>{isTopUp(t) ? '+' : '−'}{yuan(t.amount)}</b><span className="num block text-sm text-soft">餘額 {t.balance}</span></span>
+                <span className="text-right"><b className={`num text-lg ${isTopUp(t) ? 'text-[#0a6b4e]' : ''}`}>{t.amount === 0 ? '' : isTopUp(t) ? '+' : '−'}{yuan(t.amount)}</b><span className="num block text-sm text-soft">餘額 {t.balance}</span></span>
               </motion.li>
             ))}
           </AnimatePresence>

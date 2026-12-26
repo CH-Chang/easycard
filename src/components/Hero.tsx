@@ -64,7 +64,7 @@ function ErrorNote({ text }: { text: string }) {
 
 function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string; setCard: (v: string) => void; setBusy: (v: boolean) => void; onResult: OnResult; toImport: () => void }) {
   const [birthday, setBirthday] = useState('')
-  const [months, setMonths] = useState<'1' | '3' | '11'>('3')
+  const [range, setRange] = useState<'date3m' | 'date1y'>('date3m')
   const [captcha, setCaptcha] = useState<Captcha | null>(null)
   const [answer, setAnswer] = useState('')
   const [loading, setLoading] = useState(false)
@@ -95,10 +95,13 @@ function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string
     if (!answer.trim()) return setError({ text: '請輸入圖中的驗證碼', offline: false })
     void run(async () => {
       const today = taipeiToday()
-      const period = { start: monthStart(addMonths(today.slice(0, 7), -Number(months))), end: addDays(today, -1) }
+      const end = addDays(today, -1)
+      // The official page defines three months as 92 days before yesterday.
+      const period = { end, start: range === 'date3m' ? addDays(end, -92) : monthStart(addMonths(today.slice(0, 7), -11)) }
       try {
-        const { html } = await submitQuery({ session: captcha.session, cardId: card, birthday, captcha: answer.trim().normalize('NFKC'), ...period })
-        onResult(parseHtml(html, period), card.slice(-4))
+        const { html, lost, trace } = await submitQuery({ session: captcha.session, cardId: card, birthday, captcha: answer.trim().normalize('NFKC'), range, ...period })
+        if (lost) throw new Error('和悠遊卡官網的連線中斷了，請用新的驗證碼再查一次')
+        onResult(parseHtml(html, period, trace), card.slice(-4))
         setCaptcha(null)
       } catch (err) {
         // A captcha works once, so every retry needs a new one.
@@ -119,7 +122,7 @@ function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string
         </label>
       </div>
       <p className="-mt-2 text-sm text-soft">沒有記名的卡，生日留空即可。</p>
-      <Segmented label="查詢期間" value={months} onChange={setMonths} options={[{ value: '1', label: '上個月起' }, { value: '3', label: '近三個月' }, { value: '11', label: '近一年' }]} />
+      <Segmented label="查詢期間" value={range} onChange={setRange} options={[{ value: 'date3m', label: '近三個月' }, { value: 'date1y', label: '近一年' }]} />
       <AnimatePresence>
         {captcha && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="-mx-2 overflow-hidden px-2">

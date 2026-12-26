@@ -8,8 +8,6 @@ export interface Settings {
   city: string
   resident: boolean
   tpass: boolean
-  /** Registration date; rides count from the next day. Empty means always. */
-  tpassSince: string
   overrides: Overrides
 }
 
@@ -78,7 +76,7 @@ export interface MonthReport {
   net: number
   passes: PassOption[]
   best: PassOption | null
-  /** The month has a pass purchase or several free rides. */
+  /** The month has a pass purchase, or only free taps and no paid ride. */
   usesPass: boolean
 }
 
@@ -93,13 +91,8 @@ function rebateDates(scheme: Scheme, month: string) {
 }
 
 function computeRebate(scheme: Scheme, month: string, rows: Transaction[], settings: Settings): Rebate {
-  const registered = settings.tpass && (!settings.tpassSince || settings.tpassSince < monthEnd(month))
-  const counted =
-    scheme.tpass && registered && settings.tpassSince
-      ? rows.filter((t) => t.time.slice(0, 10) > settings.tpassSince)
-      : rows
-  const rides = counted.length
-  let base = counted.reduce((sum, t) => sum + t.amount, 0)
+  const rides = rows.length
+  let base = rows.reduce((sum, t) => sum + t.amount, 0)
   if (scheme.id === 'metro') {
     // Taipei Metro counts full fares, before transfer discounts. The card's own
     // counter has that figure; trust it only when its ride count agrees.
@@ -118,7 +111,7 @@ function computeRebate(scheme: Scheme, month: string, rows: Transaction[], setti
     // Work in integers so 0.15 * 100 style float error cannot change rounding.
     amount = Math[scheme.rounding]((base * percent) / 100)
   }
-  return { scheme, rides, base, percent, amount, missed: Boolean(scheme.tpass && !registered), next, ...rebateDates(scheme, month) }
+  return { scheme, rides, base, percent, amount, missed: Boolean(scheme.tpass && !settings.tpass), next, ...rebateDates(scheme, month) }
 }
 
 export function analyzeMonth(history: CardHistory, month: string, settings: Settings): MonthReport {
@@ -169,7 +162,8 @@ export function analyzeMonth(history: CardHistory, month: string, settings: Sett
     daily.push({ date, rides: rows.length, amount: rows.reduce((s, { t }) => s + t.amount, 0) })
   }
 
-  const freeRides = tagged.filter(({ t, mode }) => t.amount === 0 && mode !== 'other').length
+  // Getting off a bus is a 0 yuan tap, so free taps next to paid rides mean nothing.
+  const freeTaps = tagged.filter(({ t, mode }) => t.amount === 0 && mode !== 'other').length
   return {
     month,
     complete: history.start <= monthStart(month) && history.end >= monthEnd(month),
@@ -184,7 +178,7 @@ export function analyzeMonth(history: CardHistory, month: string, settings: Sett
     net,
     passes,
     best: passes[0] ?? null,
-    usesPass: transactions.some(isPass) || freeRides >= 5,
+    usesPass: transactions.some(isPass) || (paidRides.length === 0 && freeTaps >= 5),
   }
 }
 

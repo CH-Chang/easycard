@@ -10,7 +10,7 @@ import { demoHistory } from './lib/demo'
 import { mergeReports, type LedgerEntry } from './lib/ledger'
 import type { CardHistory } from './lib/types'
 
-const DEFAULTS: Settings = { city: '台北市', resident: false, tpass: false, tpassSince: '', overrides: {} }
+const DEFAULTS: Settings = { city: '台北市', resident: false, tpass: false, overrides: {} }
 
 function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
@@ -66,7 +66,7 @@ export default function App() {
       <Gate pass={gate} />
       <main>
         <Hero onResult={(history, card) => show({ history, card, demo: false })} onDemo={() => show({ history: demoHistory(today), card: '', demo: true })} />
-        {report && <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} demo={demo} />}
+        {report && <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} city={settings.city} setCity={(city) => update({ city })} demo={demo} />}
         {report && <Rebates report={report} settings={settings} update={update} />}
         {report && <Passes report={report} settings={settings} update={update} />}
         {hasClaims && <Claims ledger={ledger} today={today} demo={demo} toggle={toggle} clear={() => setSaved([])} />}

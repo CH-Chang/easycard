@@ -59,13 +59,31 @@ function siteMessage(doc: Document): string {
   return [...new Set(parts)].filter((p) => p && !STATIC_ALERTS.includes(p)).join(' ')
 }
 
+/** Shape of a page without rows, for bug reports. Holds no personal data. */
+function describe(html: string, doc: Document, period?: { start: string; end: string }): string {
+  const has = (value: unknown) => (value ? 1 : 0)
+  return [
+    `len${html.length}`,
+    `form${has(doc.querySelector('#cardIdInput'))}`,
+    `card${has(doc.querySelector('#cardIdInput')?.getAttribute('value'))}`,
+    `period${has(period && html.includes(`${period.start}～${period.end}`))}`,
+    `exp${has(doc.querySelector('#card_exp_date'))}`,
+    `pg${doc.querySelectorAll('div[id^="pg"]').length}`,
+    `tr${doc.querySelectorAll('tr').length}`,
+    `td${doc.querySelectorAll('td').length}`,
+  ].join('-')
+}
+
 /** Parses the result page. Every result page is in the one document. */
-export function parseHtml(html: string, period?: { start: string; end: string }): CardHistory {
+export function parseHtml(html: string, period?: { start: string; end: string }, trace = ''): CardHistory {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const rows = [...doc.querySelectorAll('div[id^="pg"] tr')]
     .map((tr) => [...tr.querySelectorAll('td')].map((td) => clean(td.textContent)))
     .filter((cells) => cells.length > 0)
-  if (!rows.length) throw new ParseError(siteMessage(doc) || '找不到交易紀錄，請確認卡號、生日與查詢期間')
+  if (!rows.length) {
+    const message = siteMessage(doc)
+    throw new ParseError(message ? `悠遊卡官網回覆：${message}` : `官網沒有回傳交易，也沒有說明原因。請確認卡號和生日（非記名卡要留空），再試一次。診斷碼：${describe(html, doc, period)}${trace && `-${trace}`}`)
+  }
   return build(rows, clean(doc.body.textContent), period)
 }
 

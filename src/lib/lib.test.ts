@@ -5,10 +5,11 @@ import { addMonths, monthEnd } from './dates'
 import { demoHistory } from './demo'
 import { mergeReports, stateOf } from './ledger'
 import { parseHtml, parseText } from './parser'
+import { PASSES, REGIONS } from './rules'
 import type { CardHistory, Transaction } from './types'
 
 const FIXTURE = readFileSync('src/lib/result.fixture.html', 'utf8')
-const settings: Settings = { city: '台北市', resident: false, tpass: true, tpassSince: '', overrides: {} }
+const settings: Settings = { city: '台北市', resident: false, tpass: true, overrides: {} }
 
 function rides(provider: string, count: number, amount: number, extra: Partial<Transaction> = {}): Transaction[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -49,6 +50,7 @@ describe('parser', () => {
   it('reports site messages, missing rows and changed columns', () => {
     const empty = '<div class="column_left"><p class="csp008"></p><div><h1>查無資料</h1></div></div>'
     expect(() => parseHtml(empty)).toThrow('查無資料')
+    expect(() => parseHtml('<input id="cardIdInput" value="1234567890123456">')).toThrow(/診斷碼：len\d+-form1-card1-period0-exp0-pg0-tr0-td0$/)
     expect(() => parseText('hello')).toThrow('沒有讀到')
     expect(() => parseHtml(FIXTURE.replace('<td>-11</td>', '<td>N/A</td>'))).toThrow('改版')
   })
@@ -88,10 +90,8 @@ describe('rebates', () => {
     rows[20] = { ...rows[20], tripCount: 99 }
     expect(amountOf(november(rows), 'metro')).toBe(42)
   })
-  it('caps TPASS and counts only rides after registration', () => {
+  it('caps TPASS at 2500 a month', () => {
     expect(amountOf(november(rides('統聯客運', 12, 803)), 'tpass-intercity')).toBe(2500)
-    const late = november(rides('首都客運', 28, 15), { tpassSince: '2026-11-20' })
-    expect(late.rebates[0].rides).toBe(8)
   })
   it('reports the rebate as missed when not registered', () => {
     const r = november(rides('首都客運', 31, 15), { tpass: false })
@@ -107,7 +107,20 @@ describe('rebates', () => {
   })
 })
 
+describe('usesPass', () => {
+  it('does not mistake the 0 yuan tap when leaving a bus for a pass', () => {
+    const r = november([...rides('首都客運', 12, 15), ...rides('首都客運', 12, 0)])
+    expect([r.usesPass, r.rides]).toEqual([false, 12])
+  })
+  it('is true for a month of free taps only', () => {
+    expect(november(rides('臺北捷運', 10, 0)).usesPass).toBe(true)
+  })
+})
+
 describe('passes', () => {
+  it('lists every city in exactly one region', () => {
+    expect(REGIONS.flatMap((r) => r.cities).sort()).toEqual([...new Set(PASSES.flatMap((p) => p.cities))].sort())
+  })
   it('compares a pass with fares after rebates', () => {
     const r = november(rides('臺北捷運', 50, 40)) // 2000, back 300 + 40
     expect(r.best).toMatchObject({ covered: 2000, saving: 460 })

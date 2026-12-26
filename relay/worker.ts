@@ -43,6 +43,9 @@ function mergeCookies(cookie: string, response: Response): string {
   return [...jar.values()].join('; ')
 }
 
+/** Names only, for bug reports. */
+const cookieNames = (r: Response) => r.headers.getSetCookie().map((c) => c.slice(0, c.indexOf('='))).join('+') || 'none'
+
 async function upstream(path: string, cookie: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set('User-Agent', UA)
@@ -98,10 +101,12 @@ async function query(body: Record<string, unknown>) {
   const answer = String(body.captcha ?? '').trim()
   const start = String(body.start ?? '')
   const end = String(body.end ?? '')
+  const range = String(body.range ?? '')
   const date = /^\d{4}-\d{2}-\d{2}$/
   if (!/^\d{1,16}$/.test(cardId)) throw invalid('卡號必須是 16 碼以內的數字')
   if (!/^(\d{4})?$/.test(birthday)) throw invalid('生日請填月日四碼')
   if (!/^\S{1,10}$/.test(answer)) throw invalid('請輸入驗證碼')
+  if (range !== 'date3m' && range !== 'date1y') throw invalid('查詢期間不正確')
   if (!date.test(start) || !date.test(end) || start > end) throw invalid('查詢日期不正確')
 
   const verify = await upstream('captcha_verify.php', session.cookie, {
@@ -116,24 +121,22 @@ async function query(body: Record<string, unknown>) {
   } catch {
     throw new RelayError(502, 'upstream', '悠遊卡網站的驗證回應無法解讀')
   }
-  // The site ties a token to one IP address, and Cloudflare may leave from another
-  // one. The token stays valid, so the browser sends the same query again.
+  // The site ties a session to one IP address, and Cloudflare may leave from another
+  // one. It then answers with an empty session, while the original one stays valid
+  // on its own address, so the browser sends the same query again with the old cookie.
   if (!verdict.success && verdict.message === 'Token無效') throw new RelayError(409, 'token', '驗證碼已失效，請重新輸入')
   if (!verdict.success) throw new RelayError(422, 'captcha', verdict.message || '驗證碼未通過')
 
-  const result = await upstream('CardSearch.php', cookie, {
-    method: 'POST',
-    body: new URLSearchParams({
-      Cont: 'Cont',
-      card_id: cardId,
-      birthday,
-      date: 'date1y',
-      START_DATE: start,
-      END_DATE: end,
-      checkword: answer,
-    }),
-  })
-  return { html: await result.text() }
+  const form = { Cont: 'Cont', card_id: cardId, birthday, date: range, START_DATE: start, END_DATE: end, checkword: answer }
+  for (let attempt = 1; ; attempt++) {
+    const result = await upstream('CardSearch.php', cookie, { method: 'POST', body: new URLSearchParams(form) })
+    const lost = result.headers.getSetCookie().some((c) => c.startsWith('PHPSESSID='))
+    if (!lost || attempt === 5) {
+      const trace = `v:${cookieNames(verify)}-q:${cookieNames(result)}-n${attempt}-r${result.redirected ? 1 : 0}`
+      return { html: await result.text(), lost, trace }
+    }
+    await result.body?.cancel()
+  }
 }
 
 export default {

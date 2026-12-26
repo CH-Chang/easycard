@@ -156,4 +156,9 @@ export const PASSES: Pass[] = [
 export const PASS_SOURCE =
   'https://www.housefeel.com.tw/article/%E4%BA%A4%E9%80%9A%E6%9C%88%E7%A5%A8-%E5%85%AC%E5%85%B1%E9%81%8B%E8%BC%B8%E9%80%9A%E5%8B%A4%E6%9C%88%E7%A5%A8-%E4%BA%A4%E9%80%9A%E6%9C%88%E7%A5%A8%E9%80%9A%E5%8B%A4%E5%8D%A1/'
 
-export const CITIES = [...new Set(PASSES.flatMap((p) => p.cities))]
+export const REGIONS = [
+  { name: '北部', cities: ['台北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣'] },
+  { name: '中部', cities: ['苗栗縣', '台中市', '彰化縣', '南投縣', '雲林縣'] },
+  { name: '南部', cities: ['嘉義市', '嘉義縣', '台南市', '高雄市', '屏東縣'] },
+  { name: '東部離島', cities: ['宜蘭縣', '花蓮縣', '台東縣', '澎湖縣'] },
+]
