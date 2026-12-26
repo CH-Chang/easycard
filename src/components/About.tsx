@@ -6,6 +6,12 @@ import { Reveal } from './ui'
 import { UpdateStatus, type Updater } from './Update'
 
 const REPO = 'https://github.com/CH-Chang/easycard'
+const PERMISSIONS = [
+  ['網路', '查詢悠遊卡官網、檢查更新'],
+  ['NFC', '感應卡片，讀取卡號、餘額和月票日期'],
+  ['震動', '操作時的回饋'],
+  ['安裝應用程式', '在 App 內更新。第一次更新時，手機才會請你允許'],
+]
 const ROW = 'group flex min-h-14 w-full items-center gap-3 px-5 text-left font-bold transition-colors active:bg-sky'
 
 function RowContent({ icon, children }: { icon: ReactNode; children: ReactNode }) {
@@ -39,6 +45,13 @@ export function About({ updater }: { updater: Updater }) {
             <li>卡號、生日和領取紀錄只存在這支手機。</li>
             <li>搭乘紀錄不會存檔，關掉 App 就消失。</li>
           </ul>
+        </Reveal>
+        <Reveal className="panel p-5">
+          <h2 className="text-lg font-bold">App 使用的權限</h2>
+          <dl className="mt-3 grid gap-3">
+            {PERMISSIONS.map(([name, use]) => <div key={name}><dt className="font-bold">{name}</dt><dd className="text-soft">{use}</dd></div>)}
+          </dl>
+          <p className="mt-4 text-soft">不會要求定位、相機、通訊錄或檔案權限。</p>
         </Reveal>
         <Reveal className="rounded-3xl bg-lamp/30 p-5">
           <h2 className="text-lg font-bold">非官方工具</h2>
