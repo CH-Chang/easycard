@@ -1,10 +1,9 @@
-- App 內更新：有新版本時會通知，下載看得到進度，下載完直接安裝
-- 「已登錄 TPASS」開關移到結果上方，不用再往下找
-- 選縣市和業者分類改用全新的選單，選項一次看完
-- 按返回鍵會先關閉選單，離開 App 前會先問你
+English | [繁體中文](RELEASE_NOTES-zhTW.md)
 
-## 安裝
+- Before each query, the app now reminds you that it is unofficial and used at your own risk
+- Added terms of use covering accuracy, personal data, liability and copyright
+- Added the licenses of third-party packages and fonts
 
-需要 Android 8.0 以上。下載 `.apk` 開啟安裝，手機會要求允許「安裝不明來源的應用程式」。從 1.0.0 升級請下載這個版本覆蓋安裝，之後就能在 App 內更新。
+Requires Android 8.0 or later. If you have 1.1.0, update inside the app. Otherwise, download the `.apk` and open it; your phone will ask you to allow installing unknown apps.
 
-非官方工具，與悠遊卡公司無關。優惠規則整理於 2026 年 12 月 26 日，實際金額以各單位公告為準。
+Unofficial and not affiliated with EasyCard Corporation. Fare rules were compiled on December 26, 2026; official announcements decide the actual amounts.

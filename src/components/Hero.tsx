@@ -7,6 +7,8 @@ import { fetchCaptcha, submitQuery, type Captcha } from '../lib/easycard'
 import { parseHtml } from '../lib/parser'
 import { useStored } from '../lib/stored'
 import type { CardHistory } from '../lib/types'
+import { Legal } from './Legal'
+import { Sheet } from './Sheet'
 import { SavedCards } from './SavedCards'
 import { Button, Segmented } from './ui'
 
@@ -71,6 +73,7 @@ function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard:
   const [answer, setAnswer] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [asking, setAsking] = useState(false)
   const answerRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => setBusy(loading), [loading, setBusy])
@@ -110,6 +113,12 @@ function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard:
     if (!/^(\d{4})?$/.test(birthday)) return setError('生日請填月日四碼，例如 7 月 10 日填 0710')
     if (!captcha) return void run(load)
     if (!answer.trim()) return setError('請輸入圖中的驗證碼')
+    setError('')
+    setAsking(true)
+  }
+  const query = () => {
+    setAsking(false)
+    if (!captcha) return
     void run(async () => {
       const today = taipeiToday()
       const end = addDays(today, -1)
@@ -160,6 +169,18 @@ function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard:
         {loading ? <LoaderCircle className="animate-spin" /> : <Nfc />}
         {loading ? '連線中' : captcha ? '查詢紀錄' : '取得驗證碼'}
       </Button>
+      <Sheet open={asking} title="這不是悠遊卡官方 App" onClose={() => setAsking(false)}>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>這是個人開發的工具，與悠遊卡公司無關。</li>
+          <li>卡號和生日會送到悠遊卡官網查詢，請只查自己的卡片。</li>
+          <li>計算結果可能有錯，僅供參考。<b>使用風險由你自行承擔。</b></li>
+        </ul>
+        <p className="mt-3 text-soft">完整內容請看<Legal>使用聲明</Legal>。</p>
+        <div className="mt-5 flex gap-2">
+          <Button tone="plain" onClick={() => setAsking(false)}>取消</Button>
+          <Button className="flex-1" data-first onClick={query}>我了解，開始查詢</Button>
+        </div>
+      </Sheet>
     </form>
   )
 }
@@ -180,7 +201,7 @@ export function Hero({ onResult, onDemo }: { onResult: OnResult; onDemo: () => v
       <motion.div initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 90, damping: 17, delay: 0.12 }} className="panel p-5 sm:p-7 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <LiveForm {...{ card, setCard, setBusy, onResult }} />
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 text-sm text-soft">
-          <span>卡號和生日只存在這支手機，用來向悠遊卡官網查詢。</span>
+          <span>卡號和生日只存在這支手機，用來向悠遊卡官網查詢。<Legal>使用聲明</Legal></span>
           <button type="button" className="link min-h-11" onClick={onDemo}>先看示範資料</button>
         </div>
       </motion.div>

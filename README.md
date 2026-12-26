@@ -1,37 +1,46 @@
 # 嗶一下划算嗎
 
-Android App。查悠遊卡搭乘紀錄，算出上個月通勤划不划算，並追蹤回饋領了沒。
+English | [繁體中文](README-zhTW.md)
 
-> 非官方工具，與悠遊卡股份有限公司無關。請只查詢自己的卡片。
+An Android app for EasyCard holders in Taiwan. It reads your ride history, shows whether last month's commute was good value, and tracks which rebates you have claimed. The app itself is in Traditional Chinese.
 
-## 運作方式
+> **Unofficial.** Not affiliated with EasyCard Corporation or any transport operator. Query only your own card. Results are for reference only, and you use the app at your own risk. Read the [terms of use](DISCLAIMER.md) first.
 
-React、Tailwind CSS、Motion 做的畫面，用 Capacitor 包成 App。手機直接連到悠遊卡官網，沒有中間伺服器；查詢流程參考 [easycard-mcp](https://github.com/MCP-tw/easycard-mcp)，驗證碼由使用者自己輸入。
+## How it works
 
-- 查過的卡號和生日、回饋領取紀錄，只存在 App 的私有空間，不會進 Android 雲端備份。
-- 交易紀錄只留在記憶體，關掉 App 就消失。
-- 開啟 App 時會向 GitHub Releases 查詢新版本。下載的 APK 會核對 GitHub 提供的 SHA-256，再交給 Android 安裝。
+The interface is built with React, Tailwind CSS and Motion, and packaged with Capacitor. The phone talks to the EasyCard website directly, with no server in between. The query flow is based on [easycard-mcp](https://github.com/MCP-tw/easycard-mcp), and the user enters the captcha.
 
-## 開發
+- Queried card numbers and birthdays, and claimed rebates, stay in the app's private storage. They are excluded from Android cloud backup.
+- Transactions stay in memory and are gone when the app closes.
+- On launch, the app checks GitHub Releases for a newer version. It verifies the downloaded APK against the SHA-256 from GitHub before handing it to Android to install.
 
-需要 Node.js 24、JDK 21 和 Android SDK。
+## Development
+
+Requires Node.js 24, JDK 21 and the Android SDK.
 
 ```bash
 npm install
 npm test
-npm run dev   # 瀏覽器開發，http://localhost:5173
-npm run apk   # 產生 release/easycard.apk
+npm run dev   # develop in a browser at http://localhost:5173
+npm run apk   # build release/easycard.apk
 ```
 
-官網會暫時封鎖短時間內大量連線的 IP。反覆測試時，請用環境變數 `VITE_SITE` 把 debug 版接到自己的模擬網站；`VITE_RELEASE` 可以把更新檢查換成自己的網址。
+The EasyCard website temporarily blocks IP addresses that connect too often. For repeated tests, set `VITE_SITE` to point a debug build at your own fake site. `VITE_RELEASE` does the same for the update check.
 
-## 發布
+## Releasing
 
-1. 更新 `package.json` 的 `version`，並改寫 `RELEASE_NOTES.md`。
-2. 推送同版號的標籤，例如 `git tag v1.0.1 && git push origin v1.0.1`。
+1. Update `version` in `package.json`, and rewrite `RELEASE_NOTES.md` and `RELEASE_NOTES-zhTW.md`.
+2. Push a tag with the same version, for example `git tag v1.0.1 && git push origin v1.0.1`.
 
-GitHub Actions 會測試、簽章並建立 Release，已安裝的 App 就會提示更新。Release 說明裡第一個標題之前的條列，會顯示在 App 的更新卡片上。簽章金鑰放在 repository secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`。本機用 `npm run apk` 打包的是 debug 金鑰簽章，和 Release 版不能互相覆蓋安裝。
+GitHub Actions tests, signs and publishes the release, and installed apps then offer the update. The update card shows the bullet points of `RELEASE_NOTES-zhTW.md` above its first heading. The signing key is in the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. `npm run apk` signs with the local debug key, so its APK and a released one cannot replace each other.
 
-## 更新優惠規則
+## Updating the fare rules
 
-回饋級距與月票價格都在 `src/lib/rules.ts`，最後查證日期是 2026-12-26。標成 `confidence: 'check'` 的規則來自媒體或舊公告，畫面上會提醒使用者。
+Rebate tiers and pass prices are in `src/lib/rules.ts`, last checked on 2026-12-26. Rules marked `confidence: 'check'` come from the media or old announcements, and the app says so.
+
+## Copyright and terms
+
+Copyright © 2026 CH-Chang. All rights reserved. The source code is public for viewing and is not released under an open-source license.
+
+- [Terms of use](DISCLAIMER.md): unofficial status, accuracy, personal data and liability
+- [Third-party licenses](public/licenses.txt): packages and fonts in the app, updated by `npm run build`

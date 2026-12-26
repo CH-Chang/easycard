@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useId, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useBack } from '../lib/back'
 
 /** Opens it as a modal and starts at the current choice, not at the close button. */
@@ -14,7 +15,7 @@ function show(dialog: HTMLDialogElement | null) {
 export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const id = useId()
   useBack(open, onClose)
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.dialog
@@ -37,6 +38,7 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
           </div>
         </motion.dialog>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }

@@ -4,6 +4,7 @@ import { Claims } from './components/Claims'
 import { ExitPrompt } from './components/ExitPrompt'
 import { Hero } from './components/Hero'
 import { Passes, Rebates, Rides, Verdict } from './components/Results'
+import { Legal } from './components/Legal'
 import { Backdrop, Gate, LineNav } from './components/Scene'
 import { Update } from './components/Update'
 import { analyzeMonth, monthsOf, type Settings } from './lib/analyze'
@@ -72,7 +73,8 @@ export default function App() {
       </main>
       <footer className="mx-auto max-w-6xl px-5 pt-8 pb-12 text-sm text-soft">
         <Update />
-        非官方工具，與悠遊卡公司無關。優惠規則整理於 2026 年 12 月 26 日，實際金額以各單位公告為準。請只查詢自己的卡片。
+        <p>非官方工具，與悠遊卡公司無關。優惠規則整理於 2026 年 12 月 26 日，實際金額以各單位公告為準。請只查詢自己的卡片，並自行承擔使用風險。</p>
+        <p className="mt-2">© 2026 CH-Chang　<Legal>使用聲明與授權</Legal></p>
       </footer>
     </MotionConfig>
   )
