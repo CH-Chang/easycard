@@ -10,8 +10,9 @@ An Android app for EasyCard holders in Taiwan. It reads your ride history, shows
 
 The interface is built with React, Tailwind CSS and Motion, and packaged with Capacitor. The phone talks to the EasyCard website directly, with no server in between. The query flow is based on [easycard-mcp](https://github.com/MCP-tw/easycard-mcp), and the user enters the captcha.
 
-- Queried card numbers and birthdays, and claimed rebates, stay in the app's private storage. They are excluded from Android cloud backup.
+- Saved card numbers, birthdays, names and last-read balances, and claimed rebates, stay in the app's private storage. They are excluded from Android cloud backup.
 - Transactions stay in memory and are gone when the app closes.
+- Holding a chip EasyCard to an NFC phone reads its number, balance and pass dates. These are open to any reader: the app uses no keys and never writes to the card. Older cards and most co-branded cards cannot be read, and ride history always comes from the website. The commands and data layout follow the findings of [holycard](https://github.com/PinLin/holycard); the code is our own.
 - On launch, the app checks GitHub Releases for a newer version. It verifies the downloaded APK against the SHA-256 from GitHub before handing it to Android to install.
 
 ## Development

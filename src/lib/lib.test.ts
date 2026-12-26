@@ -4,7 +4,8 @@ import { analyzeMonth, guessMode, monthsOf, type Settings } from './analyze'
 import { addMonths, monthEnd } from './dates'
 import { demoHistory } from './demo'
 import { mergeReports, stateOf } from './ledger'
-import { rememberCard } from './cards'
+import { CARD_LIMIT, rememberCard } from './cards'
+import { parseChip } from './nfc'
 import { parseHtml } from './parser'
 import { PASSES, REGIONS } from './rules'
 import { isNewer, readRelease } from './update'
@@ -148,10 +149,11 @@ describe('ledger', () => {
   })
 })
 
-it('remembers cards newest first, without duplicates, up to six', () => {
+it('remembers cards newest first, without duplicates, and keeps their names', () => {
   const card = (id: string, birthday = '') => ({ id, birthday })
   expect(rememberCard([card('1'), card('2')], card('2', '0710'))).toEqual([card('2', '0710'), card('1')])
-  expect(rememberCard(['1', '2', '3', '4', '5', '6'].map((id) => card(id)), card('7'))).toHaveLength(6)
+  expect(rememberCard([{ ...card('1'), name: '上班' }], { ...card('1'), queriedAt: '2026-12-26' })).toEqual([{ ...card('1'), name: '上班', queriedAt: '2026-12-26' }])
+  expect(rememberCard(Array.from({ length: CARD_LIMIT }, (_, i) => card(String(i))), card('99'))).toHaveLength(CARD_LIMIT)
 })
 
 it('handles month arithmetic across years and leap days', () => {
@@ -182,5 +184,26 @@ describe('update', () => {
     expect(readRelease({ tag_name: 'v1.2.0', assets: [{ ...apk, digest: null }] })).toBeNull()
     expect(readRelease({ tag_name: 'v1.2.0', assets: [] })).toBeNull()
     expect(readRelease({ tag_name: 'nightly', assets: [apk] })).toBeNull()
+  })
+})
+
+describe('chip', () => {
+  const chip = (id: string, balance: string) => `02${id}${'00'.repeat(30)}${balance}`
+  // 2026-12-01 is day 1, month 12, year 46: 01011101 10000001.
+  const pass = (bought: string, starts = '0000') => `02000000${bought}${starts}${'00'.repeat(18)}`
+
+  it('reads the number and a signed balance', () => {
+    expect(parseChip(chip('9122000011112222', 'f401'), '')).toEqual({ id: '9122000011112222', balance: 500 })
+    expect(parseChip(chip('9122000011112222', 'e3ff'), pass('0000'))).toEqual({ id: '9122000011112222', balance: -29 })
+  })
+
+  it('counts 30 days from the start of the pass, or else from the purchase', () => {
+    expect(parseChip(chip('9122000011112222', '0000'), pass('815d'))?.passEnd).toBe('2026-12-30')
+    expect(parseChip(chip('9122000011112222', '0000'), pass('815d', '855d'))?.passEnd).toBe('2027-01-03')
+  })
+
+  it('rejects anything else', () => {
+    expect(parseChip('0291220000', '')).toBeNull()
+    expect(parseChip(chip('91220000abcd2222', '0000'), '')).toBeNull()
   })
 })

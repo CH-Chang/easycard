@@ -10,8 +10,9 @@ Android App。查悠遊卡搭乘紀錄，算出上個月通勤划不划算，並
 
 React、Tailwind CSS、Motion 做的畫面，用 Capacitor 包成 App。手機直接連到悠遊卡官網，沒有中間伺服器；查詢流程參考 [easycard-mcp](https://github.com/MCP-tw/easycard-mcp)，驗證碼由使用者自己輸入。
 
-- 查過的卡號和生日、回饋領取紀錄，只存在 App 的私有空間，不會進 Android 雲端備份。
+- 存下的卡號、生日、名稱和上次感應的餘額，以及回饋領取紀錄，只存在 App 的私有空間，不會進 Android 雲端備份。
 - 交易紀錄只留在記憶體，關掉 App 就消失。
+- 手機有 NFC 的話，感應晶片悠遊卡可以讀出卡號、餘額和月票日期。這些是任何讀卡機都能讀的資料，App 不使用金鑰，也不會寫入卡片。舊款卡和多數聯名卡讀不到；搭乘紀錄一律來自官網。指令與資料格式參考 [holycard](https://github.com/PinLin/holycard) 的研究，程式碼自行撰寫。
 - 開啟 App 時會向 GitHub Releases 查詢新版本。下載的 APK 會核對 GitHub 提供的 SHA-256，再交給 Android 安裝。
 
 ## 開發

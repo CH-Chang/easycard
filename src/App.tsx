@@ -1,19 +1,28 @@
+import { ArrowLeft } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
+import { About } from './components/About'
+import { Cards } from './components/Cards'
 import { Claims } from './components/Claims'
 import { ExitPrompt } from './components/ExitPrompt'
 import { Hero } from './components/Hero'
 import { Passes, Rebates, Rides, Verdict } from './components/Results'
-import { Legal } from './components/Legal'
 import { Backdrop, Gate, LineNav } from './components/Scene'
-import { Update } from './components/Update'
+import { Scan } from './components/Scan'
+import { TabBar, type Tab } from './components/TabBar'
+import { Button } from './components/ui'
+import { UpdateCard, useUpdater } from './components/Update'
 import { analyzeMonth, monthsOf, type Settings } from './lib/analyze'
 import { addMonths, taipeiToday } from './lib/dates'
 import { demoHistory } from './lib/demo'
-import { mergeReports, type LedgerEntry } from './lib/ledger'
+import { useBack } from './lib/back'
+import { rememberCard, type SavedCard } from './lib/cards'
+import { mergeReports, stateOf, type LedgerEntry } from './lib/ledger'
+import { nfcStatus } from './lib/nfc'
 import { useStored } from './lib/stored'
 import type { CardHistory } from './lib/types'
 
+const SECTIONS = ['verdict', 'rebates', 'passes', 'rides']
 const DEFAULTS: Settings = { city: '台北市', resident: false, tpass: false, overrides: {} }
 
 interface Source { history: CardHistory; card: string; demo: boolean }
@@ -22,6 +31,15 @@ export default function App() {
   const today = taipeiToday()
   const [source, setSource] = useState<Source | null>(null)
   const [month, setMonth] = useState('')
+  const [tab, setTab] = useState<Tab>('query')
+  const [showResult, setShowResult] = useState(false)
+  const [cards, setCards] = useStored<SavedCard[]>('easycard.cards', [])
+  const [wanted, setWanted] = useState<SavedCard | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [hasNfc, setHasNfc] = useState(false)
+  const updater = useUpdater()
+  useEffect(() => { void nfcStatus().then((s) => setHasNfc(s !== 'none')) }, [])
+  const scan = hasNfc ? () => setScanning(true) : undefined
   const [gate, setGate] = useState(0)
   const [settings, setSettings] = useStored('easycard.settings', DEFAULTS)
   const [saved, setSaved] = useStored<LedgerEntry[]>('easycard.claims', [])
@@ -46,7 +64,8 @@ export default function App() {
     setTimeout(() => {
       setSource(next)
       setMonth(months.includes(previous) ? previous : months[0])
-      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('verdict')?.scrollIntoView({ behavior: 'instant', block: 'start' })))
+      setShowResult(true)
+      scrollTo(0, 0)
     }, 420)
   }
   const update = (change: Partial<Settings>) => setSettings((s) => ({ ...s, ...change }))
@@ -54,28 +73,80 @@ export default function App() {
     navigator.vibrate?.([15, 60, 40])
     setLedger((all) => all.map((e) => (e.id === id ? { ...e, claimedAt: e.claimedAt ? null : today } : e)))
   }
-  const hasClaims = Boolean(source) || ledger.length > 0
-  const ids = useMemo(() => ['query', ...(source ? ['verdict', 'rebates', 'passes'] : []), ...(hasClaims ? ['claims'] : []), ...(source ? ['rides'] : [])], [source, hasClaims])
+  const go = (next: Tab) => {
+    // The query tab is also the way from a result back to the form.
+    if (next === tab && next === 'query') setShowResult(false)
+    setTab(next)
+    scrollTo(0, 0)
+  }
+  const toForm = () => {
+    setShowResult(false)
+    if (demo) setSource(null)
+    scrollTo(0, 0)
+  }
+  const query = (card: SavedCard) => {
+    setWanted({ ...card })
+    toForm()
+    setTab('query')
+  }
+  const resultOpen = showResult && Boolean(report)
+  useBack(tab !== 'query', () => go('query'))
+  useBack(tab === 'query' && resultOpen, toForm)
+  const ready = saved.filter((e) => stateOf(e, today) === 'ready').length
 
   return (
     <MotionConfig reducedMotion="user">
       <Backdrop />
-      <LineNav ids={ids} />
       <Gate pass={gate} />
       <ExitPrompt hasResult={Boolean(source) && !demo} />
       <main>
-        <Hero onResult={(history, card) => show({ history, card, demo: false })} onDemo={() => show({ history: demoHistory(today), card: '', demo: true })} />
-        {report && <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} settings={settings} update={update} demo={demo} />}
-        {report && <Rebates report={report} />}
-        {report && <Passes report={report} settings={settings} update={update} />}
-        {hasClaims && <Claims ledger={ledger} today={today} demo={demo} toggle={toggle} clear={() => setSaved([])} />}
-        {report && <Rides key={report.month} report={report} settings={settings} update={update} />}
+        {/* Stays mounted, so a captcha and typed text survive a change of tab. */}
+        <div hidden={tab !== 'query' || resultOpen}>
+          <Hero
+            cards={cards}
+            setCards={setCards}
+            wanted={wanted}
+            manage={() => go('cards')}
+            scan={scan}
+            back={report ? () => { setShowResult(true); scrollTo(0, 0) } : undefined}
+            onResult={(history, card) => show({ history, card, demo: false })}
+            onDemo={() => show({ history: demoHistory(today), card: '', demo: true })}
+          />
+        </div>
+        {tab === 'query' && resultOpen && report && (
+          <div className="pt-[calc(var(--inset-top)+4.5rem)]">
+            <LineNav ids={SECTIONS} />
+            <div className="mx-auto -mb-8 max-w-6xl px-5 pt-5">
+              <Button tone="plain" onClick={toForm}><ArrowLeft aria-hidden size={18} />{demo ? '結束示範' : '查別張卡片'}</Button>
+            </div>
+            <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} settings={settings} update={update} demo={demo} />
+            <Rebates report={report} />
+            <Passes report={report} settings={settings} update={update} />
+            <Rides key={report.month} report={report} settings={settings} update={update} />
+          </div>
+        )}
+        {tab === 'claims' && <Claims ledger={ledger} today={today} demo={demo} toggle={toggle} clear={() => setSaved([])} />}
+        {tab === 'cards' && <Cards cards={cards} setCards={setCards} ledger={saved} today={today} query={query} scan={scan} />}
+        {tab === 'about' && <About updater={updater} />}
       </main>
-      <footer className="mx-auto max-w-6xl px-5 pt-8 pb-12 text-sm text-soft">
-        <Update />
-        <p>非官方工具，與悠遊卡公司無關。優惠規則整理於 2026 年 12 月 26 日，實際金額以各單位公告為準。請只查詢自己的卡片，並自行承擔使用風險。</p>
-        <p className="mt-2">© 2026 CH-Chang　<Legal>使用聲明與授權</Legal></p>
-      </footer>
+      <Scan
+        open={scanning}
+        onClose={() => setScanning(false)}
+        cards={cards}
+        today={today}
+        onRead={(chip) => setCards((all) => all.map((c) => (c.id === chip.id ? { ...c, passEnd: undefined, ...chip, balanceAt: today } : c)))}
+        onSave={(card) => {
+          setCards((all) => rememberCard(all, card))
+          setScanning(false)
+          if (tab === 'query') query(card)
+        }}
+        onQuery={(card) => {
+          setScanning(false)
+          query(card)
+        }}
+      />
+      <UpdateCard updater={updater} />
+      <TabBar tab={tab} setTab={go} notice={{ claims: ready ? `${ready} 筆可以領` : undefined, about: updater.release ? '有新版本' : undefined }} />
     </MotionConfig>
   )
 }

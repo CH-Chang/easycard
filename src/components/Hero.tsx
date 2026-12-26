@@ -1,12 +1,12 @@
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from 'motion/react'
 import { LoaderCircle, Nfc, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
-import { rememberCard, type SavedCard } from '../lib/cards'
+import { checkCard, digits, rememberCard, type SavedCard } from '../lib/cards'
 import { addDays, addMonths, monthStart, taipeiToday } from '../lib/dates'
 import { fetchCaptcha, submitQuery, type Captcha } from '../lib/easycard'
 import { parseHtml } from '../lib/parser'
-import { useStored } from '../lib/stored'
 import type { CardHistory } from '../lib/types'
+import { ScanIcon } from './icons'
 import { Legal } from './Legal'
 import { Sheet } from './Sheet'
 import { SavedCards } from './SavedCards'
@@ -65,9 +65,19 @@ function ErrorNote({ text }: { text: string }) {
   return <motion.p role="alert" initial={{ x: 0, opacity: 0 }} animate={{ x: [0, -9, 8, -5, 3, 0], opacity: 1 }} className="rounded-xl bg-red/10 px-4 py-3 text-sm font-bold text-[#a3231a]">{text}</motion.p>
 }
 
-function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard: (v: string) => void; setBusy: (v: boolean) => void; onResult: OnResult }) {
+interface Shared {
+  onResult: OnResult
+  cards: SavedCard[]
+  setCards: (update: (all: SavedCard[]) => SavedCard[]) => void
+  /** A card picked on another page. A new object starts a new query. */
+  wanted: SavedCard | null
+  manage: () => void
+  /** Missing on phones without NFC. */
+  scan?: () => void
+}
+
+function LiveForm({ card, setCard, setBusy, onResult, cards, setCards, wanted, manage, scan }: Shared & { card: string; setCard: (v: string) => void; setBusy: (v: boolean) => void }) {
   const [birthday, setBirthday] = useState('')
-  const [cards, setCards] = useStored<SavedCard[]>('easycard.cards', [])
   const [range, setRange] = useState<'date3m' | 'date1y'>('date3m')
   const [captcha, setCaptcha] = useState<Captcha | null>(null)
   const [answer, setAnswer] = useState('')
@@ -107,10 +117,16 @@ function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard:
     setBirthday(c.birthday)
     void run(load)
   }
+  const handled = useRef<SavedCard | null>(null)
+  useEffect(() => {
+    if (!wanted || handled.current === wanted) return
+    handled.current = wanted
+    pick(wanted)
+  })
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!/^\d{1,16}$/.test(card)) return setError('請輸入卡片上的卡號，最多 16 碼數字')
-    if (!/^(\d{4})?$/.test(birthday)) return setError('生日請填月日四碼，例如 7 月 10 日填 0710')
+    const problem = checkCard(card, birthday)
+    if (problem) return setError(problem)
     if (!captcha) return void run(load)
     if (!answer.trim()) return setError('請輸入圖中的驗證碼')
     setError('')
@@ -127,7 +143,7 @@ function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard:
       try {
         const html = await submitQuery({ captcha, answer: answer.trim().normalize('NFKC'), cardId: card, birthday, range, ...period })
         const history = parseHtml(html, period)
-        setCards((all) => rememberCard(all, { id: card, birthday }))
+        setCards((all) => rememberCard(all, { id: card, birthday, queriedAt: today }))
         onResult(history, card.slice(-4))
         setCaptcha(null)
       } catch (err) {
@@ -139,14 +155,15 @@ function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard:
   }
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4">
-      <SavedCards cards={cards} current={card} disabled={loading} pick={pick} remove={(id) => setCards((all) => all.filter((c) => c.id !== id))} />
+    <form onSubmit={submit} noValidate className="grid grid-cols-1 gap-4">
+      <SavedCards cards={cards} current={card} disabled={loading} pick={pick} manage={manage} />
+      {scan && <Button tone="lamp" onClick={scan} disabled={loading}><ScanIcon active />感應卡片，自動帶入卡號</Button>}
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <label className="grid gap-1.5 text-sm font-bold">卡片外觀卡號
-          <input className="field num text-lg font-medium" inputMode="numeric" autoComplete="off" placeholder="16 碼數字" value={card} onChange={(e) => setCard(e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 16))} />
+          <input className="field num text-lg font-medium" inputMode="numeric" autoComplete="off" placeholder="16 碼數字" value={card} onChange={(e) => setCard(digits(e.target.value, 16))} />
         </label>
         <label className="grid gap-1.5 text-sm font-bold">生日月日
-          <input className="field num text-lg font-medium" inputMode="numeric" autoComplete="off" placeholder="0710" value={birthday} onChange={(e) => setBirthday(e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 4))} />
+          <input className="field num text-lg font-medium" inputMode="numeric" autoComplete="off" placeholder="0710" value={birthday} onChange={(e) => setBirthday(digits(e.target.value, 4))} />
         </label>
       </div>
       <p className="-mt-2 text-sm text-soft">沒有記名的卡，生日留空即可。</p>
@@ -185,11 +202,11 @@ function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard:
   )
 }
 
-export function Hero({ onResult, onDemo }: { onResult: OnResult; onDemo: () => void }) {
+export function Hero({ onDemo, back, ...shared }: Shared & { onDemo: () => void; /** Reopens the last result, if there is one. */ back?: () => void }) {
   const [card, setCard] = useState('')
   const [busy, setBusy] = useState(false)
   return (
-    <section id="query" className="overflow-x-clip mx-auto grid min-h-svh max-w-6xl items-center gap-x-14 gap-y-4 px-5 pt-[calc(var(--inset-top)+6.5rem)] pb-14 lg:grid-cols-2">
+    <section id="query" className="overflow-x-clip mx-auto grid max-w-6xl grid-cols-1 items-center gap-x-14 gap-y-4 px-5 pt-[calc(var(--inset-top)+2rem)] pb-14 lg:grid-cols-2">
       <div className="lg:self-end">
         <motion.h1 initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 90, damping: 16 }} className="text-[2.6rem] leading-[1.15] font-black sm:text-6xl">
           上個月通勤，<br /><span className="text-blue">划算嗎？</span>
@@ -197,9 +214,10 @@ export function Hero({ onResult, onDemo }: { onResult: OnResult; onDemo: () => v
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }} className="mt-4 max-w-md text-lg text-soft">
           用悠遊卡紀錄，算出你拿回多少、該不該買月票，還有哪些回饋沒領。
         </motion.p>
+        {back && <Button tone="lamp" className="mt-4" onClick={back}>回到剛才的結果</Button>}
       </div>
       <motion.div initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 90, damping: 17, delay: 0.12 }} className="panel p-5 sm:p-7 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <LiveForm {...{ card, setCard, setBusy, onResult }} />
+        <LiveForm {...{ card, setCard, setBusy }} {...shared} />
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 text-sm text-soft">
           <span>卡號和生日只存在這支手機，用來向悠遊卡官網查詢。<Legal>使用聲明</Legal></span>
           <button type="button" className="link min-h-11" onClick={onDemo}>先看示範資料</button>

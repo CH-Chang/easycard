@@ -23,7 +23,8 @@ By using this app or the code in this project, you confirm that you have read an
 ## Personal data
 
 - Your card number, birthday and captcha answer are sent only to the EasyCard website, to look up your records. The developer has no server and never receives them.
-- Queried card numbers and birthdays, claimed rebates and your settings are kept in the app's private storage on your phone, without extra encryption. You can delete a card in the app, or uninstall the app to erase everything.
+- Reading a card by NFC gets its number, balance and pass dates. The app never writes to the card, and what it reads stays on your phone.
+- Saved cards (number, birthday, name, balance and pass date), claimed rebates and your settings are kept in the app's private storage on your phone, without extra encryption. You can delete a card in the app, or uninstall the app to erase everything.
 - Transactions stay in memory and are gone when the app closes.
 - The app contacts GitHub to check for and download updates, so GitHub sees your IP address.
 - Keep your phone safe. Anyone who can unlock it can see the data in the app.

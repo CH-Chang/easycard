@@ -8,8 +8,8 @@ import { Button } from './ui'
 const mb = (bytes: number) => (bytes / 1_048_576).toFixed(1)
 type Stage = 'offer' | 'downloading' | 'ready'
 
-/** The version line in the footer, and the card that offers and installs an update. */
-export function Update() {
+/** Checks for a new version at launch, and keeps the state of a download while the user changes tabs. */
+export function useUpdater() {
   const [release, setRelease] = useState<Release | null>(null)
   const [open, setOpen] = useState(false)
   const [stage, setStage] = useState<Stage>('offer')
@@ -37,8 +37,6 @@ export function Update() {
   useBack(open && stage !== 'downloading', () => setOpen(false))
   useEffect(() => { if (CAN_UPDATE) void check(false) }, [check])
 
-  if (!CAN_UPDATE) return <p>版本 {VERSION}</p>
-
   const install = () => installUpdate().catch((e: Error) => {
     setError(e.message)
     setStage('offer')
@@ -57,18 +55,29 @@ export function Update() {
       setStage('offer')
     }
   }
-  const share = release ? Math.min(1, received / release.size) : 0
+  return { release, open, setOpen, stage, received, error, checking, status, check, start, install }
+}
+export type Updater = ReturnType<typeof useUpdater>
 
+export function UpdateStatus({ updater: { release, setOpen, checking, status, check } }: { updater: Updater }) {
+  if (!CAN_UPDATE) return <p>版本 {VERSION}</p>
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <span>版本 {VERSION}</span>
+      <p className="num text-soft">版本 {VERSION}</p>
+      <div className="flex flex-wrap items-center gap-x-3 text-sm">
         <button type="button" disabled={checking} onClick={() => (release ? setOpen(true) : check(true))} className="inline-flex min-h-11 items-center gap-1.5 font-bold text-blue transition-transform active:scale-95 disabled:opacity-60">
           <RefreshCw aria-hidden size={16} className={checking ? 'animate-spin' : ''} />
           {checking ? '檢查中' : release ? `更新到 ${release.version}` : '檢查更新'}
         </button>
         <span role="status">{status}</span>
       </div>
+    </>
+  )
+}
+
+export function UpdateCard({ updater: { release, open, setOpen, stage, received, error, start, install } }: { updater: Updater }) {
+  const share = release ? Math.min(1, received / release.size) : 0
+  return (
       <AnimatePresence>
         {open && release && (
           <motion.section
@@ -77,7 +86,7 @@ export function Update() {
             animate={{ y: 0 }}
             exit={{ y: '120%' }}
             transition={{ type: 'spring', stiffness: 240, damping: 27 }}
-            className="fixed inset-x-3 bottom-[calc(var(--inset-bottom)+0.75rem)] z-40 mx-auto max-w-md rounded-3xl bg-white p-5 text-base text-ink shadow-high ring-1 ring-rule"
+            className="fixed inset-x-3 bottom-[calc(var(--tab-bar)+var(--inset-bottom)+0.75rem)] z-40 mx-auto max-w-md rounded-3xl bg-white p-5 text-base text-ink shadow-high ring-1 ring-rule"
           >
             <div className="flex items-start justify-between gap-3">
               <h2 id="update-title" className="text-xl font-black">
@@ -121,6 +130,5 @@ export function Update() {
           </motion.section>
         )}
       </AnimatePresence>
-    </>
   )
 }

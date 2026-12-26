@@ -33,6 +33,9 @@ export function Button({ tone = 'primary', className = '', children, onPointerDo
   )
 }
 
+/** Puts the minus sign before the dollar sign. */
+export const dollars = (value: number) => `${Math.round(value) < 0 ? '-' : ''}$${Math.abs(Math.round(value)).toLocaleString('en-US')}`
+
 export function Money({ value, className = '' }: { value: number; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null)
   const shown = useRef(0)
@@ -42,7 +45,7 @@ export function Money({ value, className = '' }: { value: number; className?: st
     if (!visible || !ref.current) return
     const write = (v: number) => {
       shown.current = v
-      if (ref.current) ref.current.textContent = `$${Math.round(v).toLocaleString('en-US')}`
+      if (ref.current) ref.current.textContent = dollars(v)
     }
     if (still) return write(value)
     const run = animate(shown.current, value, { duration: 0.9, ease: [0.16, 1, 0.3, 1], onUpdate: write })

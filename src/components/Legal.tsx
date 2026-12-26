@@ -12,13 +12,13 @@ function Block({ text }: { text: string }) {
 }
 
 /** A text button that opens the terms, with the third-party licenses behind a second button. */
-export function Legal({ children }: { children: ReactNode }) {
+export function Legal({ className = 'link', children }: { className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [licenses, setLicenses] = useState<string | null>(null)
   const showLicenses = () => fetch('/licenses.txt').then((r) => r.text()).then(setLicenses, () => setLicenses('讀取失敗，請到 github.com/CH-Chang/easycard 查看。'))
   return (
     <>
-      <button type="button" className="link" onClick={() => setOpen(true)}>{children}</button>
+      <button type="button" className={className} onClick={() => setOpen(true)}>{children}</button>
       <Sheet open={open} title="使用聲明" onClose={() => setOpen(false)}>
         <div className="leading-relaxed">
           {blocks.map((b) => <Block key={b} text={b} />)}

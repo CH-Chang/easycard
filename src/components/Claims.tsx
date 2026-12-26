@@ -3,7 +3,8 @@ import { Check, Clock3, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { daysBetween, monthLabel } from '../lib/dates'
 import { schemeOf, stateOf, type ClaimState, type LedgerEntry } from '../lib/ledger'
-import { Button, Heading, Money, Reveal, Segmented } from './ui'
+import { Page } from './Page'
+import { Button, Money, Reveal, Segmented } from './ui'
 
 const shortDate = (d: string) => `${d.slice(0, 4)}/${Number(d.slice(5, 7))}/${Number(d.slice(8))}`
 type View = 'todo' | 'done'
@@ -26,10 +27,9 @@ export function Claims({ ledger, today, demo, toggle, clear }: { ledger: LedgerE
     .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.e.expires.localeCompare(b.e.expires))
   const done = entries.filter((x) => x.state === 'claimed').length
   return (
-    <section id="claims" aria-labelledby="claims-title" className="mx-auto max-w-6xl px-5 py-14">
-      <Heading id="claims" title="回饋領了沒">領完按一下蓋章。{demo ? '示範資料的標記不會保留。' : '紀錄只存在這支手機，下次打開還會在。'}</Heading>
+    <Page title="回饋領了沒" lead={`領完按一下蓋章。${demo ? '這是示範資料，標記不會保留。' : '紀錄只存在這支手機，下次打開還會在。'}`}>
       <Reveal className="mb-6 flex flex-wrap items-end gap-x-10 gap-y-4">
-        <div><p className="flex items-center gap-2 font-bold"><span className="pulse-dot h-2.5 w-2.5 rounded-full bg-green" />現在可以領</p><Money value={sum('ready')} className="text-6xl font-bold" /></div>
+        <div><p className="flex items-center gap-2 font-bold"><span className="pulse-dot h-2.5 w-2.5 rounded-full bg-green" />現在可以領</p><Money value={sum('ready')} className="text-5xl font-bold" /></div>
         <div><p className="font-bold text-soft">還沒開放</p><Money value={sum('waiting')} className="text-3xl font-bold" /></div>
         <div><p className="font-bold text-soft">已經領到</p><Money value={sum('claimed')} className="text-3xl font-bold" /></div>
         <div className="min-w-56 sm:ml-auto"><Segmented label="領取狀態" value={view} onChange={setView} options={[{ value: 'todo', label: `未領 ${entries.length - done}` }, { value: 'done', label: `已領 ${done}` }]} /></div>
@@ -60,6 +60,6 @@ export function Claims({ ledger, today, demo, toggle, clear }: { ledger: LedgerE
       </ul>
       {!shown.length && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="panel p-8 text-center text-soft">{view === 'done' ? '還沒有標記領取的回饋。' : '沒有待領的回饋。完整月份的回饋會自動出現在這裡。'}</motion.p>}
       {!demo && ledger.length > 0 && <button type="button" className="link mt-5 min-h-11 text-sm" onClick={clear}>清除手機裡的領取紀錄</button>}
-    </section>
+    </Page>
   )
 }

@@ -38,18 +38,16 @@ export function Backdrop() {
 }
 
 const STATIONS = [
-  { id: 'query', label: '查詢' },
   { id: 'verdict', label: '划不划算' },
   { id: 'rebates', label: '回饋級距' },
   { id: 'passes', label: '月票比較' },
-  { id: 'claims', label: '領回饋' },
   { id: 'rides', label: '搭乘明細' },
 ]
 
 /** Navigation as a line: the train marks how far the page has been scrolled. */
 export function LineNav({ ids }: { ids: string[] }) {
   const stations = STATIONS.filter((s) => ids.includes(s.id))
-  const [active, setActive] = useState('query')
+  const [active, setActive] = useState('verdict')
   const nav = useRef<HTMLElement>(null)
   useEffect(() => {
     // Narrow screens cannot show every station, so keep the current one in view.
@@ -60,13 +58,12 @@ export function LineNav({ ids }: { ids: string[] }) {
     const update = () => {
       const passed = ids.filter((id) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < innerHeight * 0.45)
       const atEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 4
-      setActive((atEnd ? ids.at(-1) : passed.at(-1)) ?? 'query')
+      setActive((atEnd ? ids.at(-1) : passed.at(-1)) ?? 'verdict')
     }
     update()
     addEventListener('scroll', update, { passive: true })
     return () => removeEventListener('scroll', update)
   }, [ids])
-  if (stations.length < 2) return null
   return (
     <motion.nav
       ref={nav}
