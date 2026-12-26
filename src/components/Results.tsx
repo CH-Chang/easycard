@@ -6,8 +6,13 @@ import { isTopUp, modeOf } from '../lib/analyze'
 import { monthLabel } from '../lib/dates'
 import { PASS_SOURCE, REGIONS } from '../lib/rules'
 import { MODES, type Mode } from '../lib/types'
+import { Select } from './Select'
 import { Button, Heading, Money, Reveal, Segmented, Switch } from './ui'
 
+const CITY_GROUPS = REGIONS.map((r) => ({ name: r.name, options: r.cities.map((c) => ({ value: c as string, label: c as string })) }))
+const MODE_GROUPS: { options: { value: Mode | 'auto'; label: string }[] }[] = [
+  { options: [{ value: 'auto', label: '自動判斷' }, ...(Object.keys(MODES) as Mode[]).map((m) => ({ value: m, label: MODES[m].label }))] },
+]
 const SHELL = 'mx-auto max-w-6xl px-5 py-14'
 const yuan = (n: number) => `$${n.toLocaleString('en-US')}`
 
@@ -18,7 +23,7 @@ function verdictOf(r: MonthReport): { title: string; body: ReactNode; good: bool
   if (r.best && r.best.saving > 0)
     return { title: `不太划算，改買月票可省 ${yuan(r.best.saving)}`, body: `「${r.best.pass.name}」${yuan(r.best.price)}，可以取代你 ${yuan(r.best.covered)} 的車資。`, good: false }
   if (r.missedTotal > 0)
-    return { title: `可以更划算，少拿了 ${yuan(r.missedTotal)}`, body: 'TPASS 常客優惠要先登錄才有回饋。如果你已經登錄，請到下方打開「已登錄 TPASS 常客優惠」。', good: false }
+    return { title: `可以更划算，少拿了 ${yuan(r.missedTotal)}`, body: 'TPASS 常客優惠要先登錄才有回饋。已經登錄的話，請打開上面的開關。', good: false }
   if (r.best)
     return { title: '划算，照現在這樣搭就好', body: `換成最接近的「${r.best.pass.name}」，反而要多花 ${yuan(-r.best.saving)}。`, good: true }
   return { title: `拿回 ${yuan(r.rebateTotal)}`, body: '你選的縣市沒有收錄月票方案。', good: true }
@@ -72,8 +77,9 @@ function DailyChart({ report }: { report: MonthReport }) {
   )
 }
 
-export function Verdict({ report, months, month, setMonth, city, setCity, demo }: { report: MonthReport; months: string[]; month: string; setMonth: (m: string) => void; city: string; setCity: (c: string) => void; demo: boolean }) {
+export function Verdict({ report, months, month, setMonth, settings, update, demo }: { report: MonthReport; months: string[]; month: string; setMonth: (m: string) => void; settings: Settings; update: (s: Partial<Settings>) => void; demo: boolean }) {
   const verdict = verdictOf(report)
+  const resident = report.passes.find((p) => p.pass.resident)?.pass.resident
   const top = Math.max(1, ...report.byMode.map((m) => m.spend))
   return (
     <section id="verdict" aria-labelledby="verdict-title" className={SHELL}>
@@ -86,16 +92,19 @@ export function Verdict({ report, months, month, setMonth, city, setCity, demo }
             </motion.button>
           ))}
         </div>
-        <label className="group relative flex min-h-13 items-center gap-1.5 rounded-full bg-white pr-4 pl-5 font-bold shadow-lift transition-shadow focus-within:ring-3 focus-within:ring-lamp hover:shadow-high">
-          <MapPin size={18} className="text-red transition-transform duration-300 group-hover:-translate-y-1" />
-          <span className="text-soft">我主要在</span>
-          <select aria-label="主要搭車的縣市" className="min-h-11 bg-transparent font-bold text-blue outline-none" value={city} onChange={(e) => setCity(e.target.value)}>
-            {REGIONS.map((r) => <optgroup key={r.name} label={r.name}>{r.cities.map((c) => <option key={c}>{c}</option>)}</optgroup>)}
-          </select>
-          <span className="text-soft">搭車</span>
-        </label>
+        <Select label="你主要在哪裡搭車？" value={settings.city} groups={CITY_GROUPS} onChange={(city) => update({ city })} className="min-h-13 rounded-full bg-white pr-4 pl-5 shadow-lift transition-shadow hover:shadow-high">
+          <MapPin aria-hidden size={18} className="text-red transition-transform duration-300 group-hover:-translate-y-1" />
+          <span><span className="text-soft">我主要在</span> <span className="text-blue">{settings.city}</span> <span className="text-soft">搭車</span></span>
+        </Select>
         {demo && <span className="rounded-full bg-lamp px-4 py-2 text-sm font-bold">示範資料，不是真的紀錄</span>}
         {!report.complete && <span className="rounded-full bg-white px-4 py-2 text-sm font-bold text-soft">這個月的紀錄還不完整，金額是目前累計</span>}
+      </div>
+      <div className="panel mb-6 flex flex-wrap items-center gap-x-8 gap-y-2 px-5 py-4">
+        <Switch checked={settings.tpass} onChange={(tpass) => update({ tpass })}>已登錄 TPASS 常客優惠</Switch>
+        {resident && <Switch checked={settings.resident} onChange={(v) => update({ resident: v })}>我是{resident.city}</Switch>}
+        {!settings.tpass && (
+          <p className="text-sm text-soft">登錄才有 TPASS 回饋。免費，但不能回溯，隔天才開始累計。<a className="link" href="https://tpass.thb.gov.tw/" target="_blank" rel="noreferrer">前往登錄</a></p>
+        )}
       </div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={month} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.25 }}>
@@ -199,16 +208,10 @@ function RebateLine({ rebate, index }: { rebate: Rebate; index: number }) {
   )
 }
 
-export function Rebates({ report, settings, update }: { report: MonthReport; settings: Settings; update: (s: Partial<Settings>) => void }) {
+export function Rebates({ report }: { report: MonthReport }) {
   return (
     <section id="rebates" aria-labelledby="rebates-title" className={SHELL}>
       <Heading id="rebates" title="搭到第幾站，回饋就有多少">列車停在你 {monthLabel(report.month)}的搭乘次數，每一站是一個回饋級距。</Heading>
-      <Reveal className="panel mb-6 flex flex-wrap items-center gap-x-8 gap-y-3 p-5">
-        <Switch checked={settings.tpass} onChange={(tpass) => update({ tpass })}>已登錄 TPASS 常客優惠</Switch>
-        {!settings.tpass && (
-          <p className="text-sm text-soft">免費，但不能回溯，登錄隔天才開始累計。<a className="link" href="https://tpass.thb.gov.tw/" target="_blank" rel="noreferrer">前往登錄</a></p>
-        )}
-      </Reveal>
       {report.rebates.length ? (
         <div className="grid items-start gap-6 md:grid-cols-2">{report.rebates.map((r, i) => <RebateLine key={r.scheme.id} rebate={r} index={i} />)}</div>
       ) : (
@@ -230,7 +233,6 @@ export function Passes({ report, settings, update }: { report: MonthReport; sett
       now: false,
     })),
   ].sort((a, b) => a.total - b.total)
-  const resident = report.passes.find((p) => p.pass.resident)?.pass.resident
   return (
     <section id="passes" aria-labelledby="passes-title" className={SHELL}>
       <Heading id="passes" title="如果改買月票呢">用你 {monthLabel(report.month)}的搭乘紀錄，算出每種買法的整月花費。</Heading>
@@ -248,9 +250,6 @@ export function Passes({ report, settings, update }: { report: MonthReport; sett
               ))}
             </div>
           ))}
-        </div>
-        <div className="mb-4 empty:hidden">
-          {resident && <Switch checked={settings.resident} onChange={(v) => update({ resident: v })}>我是{resident.city}</Switch>}
         </div>
         <ul className="grid gap-2">
           {rows.map((r, i) => (
@@ -294,16 +293,13 @@ export function Rides({ report, settings, update }: { report: MonthReport; setti
           <p className="mt-2 text-sm text-soft">分類是依業者名稱推測的，會影響回饋計算，尤其是國道客運和市區公車。</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {providers.map((t) => (
-              <label key={t.provider} className="flex items-center justify-between gap-3 text-sm font-bold">
+              <div key={t.provider} className="flex items-center justify-between gap-3 text-sm font-bold">
                 <span className="min-w-0 truncate">{t.provider || '未標示業者'}</span>
-                <select className="field !w-44 shrink-0 !py-2" value={settings.overrides[t.provider] ?? 'auto'} onChange={(e) => {
+                <Select label={t.provider || '未標示業者'} value={settings.overrides[t.provider] ?? 'auto'} groups={MODE_GROUPS} className="field !w-44 shrink-0 !py-2" onChange={(mode) => {
                   const { [t.provider]: _, ...rest } = settings.overrides
-                  update({ overrides: e.target.value === 'auto' ? rest : { ...rest, [t.provider]: e.target.value as Mode } })
-                }}>
-                  <option value="auto">自動判斷</option>
-                  {Object.entries(MODES).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}
-                </select>
-              </label>
+                  update({ overrides: mode === 'auto' ? rest : { ...rest, [t.provider]: mode } })
+                }} />
+              </div>
             ))}
           </div>
         </details>

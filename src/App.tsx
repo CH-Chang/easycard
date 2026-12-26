@@ -1,9 +1,11 @@
 import { MotionConfig } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Claims } from './components/Claims'
+import { ExitPrompt } from './components/ExitPrompt'
 import { Hero } from './components/Hero'
 import { Passes, Rebates, Rides, Verdict } from './components/Results'
 import { Backdrop, Gate, LineNav } from './components/Scene'
+import { Update } from './components/Update'
 import { analyzeMonth, monthsOf, type Settings } from './lib/analyze'
 import { addMonths, taipeiToday } from './lib/dates'
 import { demoHistory } from './lib/demo'
@@ -59,15 +61,17 @@ export default function App() {
       <Backdrop />
       <LineNav ids={ids} />
       <Gate pass={gate} />
+      <ExitPrompt hasResult={Boolean(source) && !demo} />
       <main>
         <Hero onResult={(history, card) => show({ history, card, demo: false })} onDemo={() => show({ history: demoHistory(today), card: '', demo: true })} />
-        {report && <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} city={settings.city} setCity={(city) => update({ city })} demo={demo} />}
-        {report && <Rebates report={report} settings={settings} update={update} />}
+        {report && <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} settings={settings} update={update} demo={demo} />}
+        {report && <Rebates report={report} />}
         {report && <Passes report={report} settings={settings} update={update} />}
         {hasClaims && <Claims ledger={ledger} today={today} demo={demo} toggle={toggle} clear={() => setSaved([])} />}
         {report && <Rides key={report.month} report={report} settings={settings} update={update} />}
       </main>
       <footer className="mx-auto max-w-6xl px-5 pt-8 pb-12 text-sm text-soft">
+        <Update />
         非官方工具，與悠遊卡公司無關。優惠規則整理於 2026 年 12 月 26 日，實際金額以各單位公告為準。請只查詢自己的卡片。
       </footer>
     </MotionConfig>

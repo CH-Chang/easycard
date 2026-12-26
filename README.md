@@ -10,6 +10,7 @@ React、Tailwind CSS、Motion 做的畫面，用 Capacitor 包成 App。手機�
 
 - 查過的卡號和生日、回饋領取紀錄，只存在 App 的私有空間，不會進 Android 雲端備份。
 - 交易紀錄只留在記憶體，關掉 App 就消失。
+- 開啟 App 時會向 GitHub Releases 查詢新版本。下載的 APK 會核對 GitHub 提供的 SHA-256，再交給 Android 安裝。
 
 ## 開發
 
@@ -22,14 +23,14 @@ npm run dev   # 瀏覽器開發，http://localhost:5173
 npm run apk   # 產生 release/easycard.apk
 ```
 
-官網會暫時封鎖短時間內大量連線的 IP。反覆測試時，請用環境變數 `VITE_SITE` 把 debug 版接到自己的模擬網站。
+官網會暫時封鎖短時間內大量連線的 IP。反覆測試時，請用環境變數 `VITE_SITE` 把 debug 版接到自己的模擬網站；`VITE_RELEASE` 可以把更新檢查換成自己的網址。
 
 ## 發布
 
 1. 更新 `package.json` 的 `version`，並改寫 `RELEASE_NOTES.md`。
 2. 推送同版號的標籤，例如 `git tag v1.0.1 && git push origin v1.0.1`。
 
-GitHub Actions 會測試、簽章並建立 Release。簽章金鑰放在 repository secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`。本機用 `npm run apk` 打包的是 debug 金鑰簽章，和 Release 版不能互相覆蓋安裝。
+GitHub Actions 會測試、簽章並建立 Release，已安裝的 App 就會提示更新。Release 說明裡第一個標題之前的條列，會顯示在 App 的更新卡片上。簽章金鑰放在 repository secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`。本機用 `npm run apk` 打包的是 debug 金鑰簽章，和 Release 版不能互相覆蓋安裝。
 
 ## 更新優惠規則
 

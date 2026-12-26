@@ -1,7 +1,7 @@
 {
   "name": "easycard",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
     "@fontsource-variable/noto-sans-tc": "^6.0.0",
     "@fontsource/barlow-semi-condensed": "^6.0.0",

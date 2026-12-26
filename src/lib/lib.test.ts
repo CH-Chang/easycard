@@ -7,6 +7,7 @@ import { mergeReports, stateOf } from './ledger'
 import { rememberCard } from './cards'
 import { parseHtml } from './parser'
 import { PASSES, REGIONS } from './rules'
+import { isNewer, readRelease } from './update'
 import type { CardHistory, Transaction } from './types'
 
 const FIXTURE = readFileSync('src/lib/result.fixture.html', 'utf8')
@@ -161,4 +162,25 @@ it('builds a demo with a complete previous month', () => {
   const demo = demoHistory('2026-12-26')
   expect(monthsOf(demo)).toEqual(['2026-12', '2026-11', '2026-10', '2026-09'])
   expect(analyzeMonth(demo, '2026-11', settings).rebateTotal).toBeGreaterThan(100)
+})
+
+describe('update', () => {
+  it('compares versions by number', () => {
+    expect(isNewer('1.10.0', '1.9.9')).toBe(true)
+    expect(isNewer('1.1.0', '1.1.0')).toBe(false)
+    expect(isNewer('1.0.9', '1.1.0')).toBe(false)
+    expect(isNewer('2.0.0', '1.9.9')).toBe(true)
+  })
+
+  const apk = { name: 'easycard-v1.2.0.apk', size: 10, digest: `sha256:${'a'.repeat(64)}`, browser_download_url: 'https://example.com/a.apk' }
+  it('reads the APK and the bullet points before the first heading', () => {
+    const release = readRelease({ tag_name: 'v1.2.0', body: '第二版\r\n\r\n- 甲\r\n- 乙\r\n\r\n## 安裝\r\n- 丙', assets: [{ ...apk, name: 'SHA256SUMS.txt' }, apk] })
+    expect(release).toEqual({ version: '1.2.0', notes: ['甲', '乙'], url: apk.browser_download_url, size: 10, sha256: 'a'.repeat(64) })
+  })
+
+  it('ignores a release it cannot verify', () => {
+    expect(readRelease({ tag_name: 'v1.2.0', assets: [{ ...apk, digest: null }] })).toBeNull()
+    expect(readRelease({ tag_name: 'v1.2.0', assets: [] })).toBeNull()
+    expect(readRelease({ tag_name: 'nightly', assets: [apk] })).toBeNull()
+  })
 })

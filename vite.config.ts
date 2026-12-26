@@ -1,11 +1,13 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
+import { version } from './package.json'
 
 const SITE = 'https://ezweb.easycard.com.tw'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   server: {
     port: 5173,
     strictPort: true,
