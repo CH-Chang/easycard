@@ -5,3 +5,13 @@ dist/
 !.env.production
 .dev.vars
 *.local
+release/
+
+# Signing keys never belong in this repository
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+password.txt

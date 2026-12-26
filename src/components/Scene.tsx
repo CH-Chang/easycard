@@ -74,7 +74,7 @@ export function LineNav({ ids }: { ids: string[] }) {
       initial={{ y: -80 }}
       animate={{ y: 0 }}
       transition={{ type: 'spring', stiffness: 200, damping: 24 }}
-      className="fixed inset-x-0 top-3 z-30 mx-auto w-fit max-w-[calc(100vw-1.5rem)] overflow-x-auto overflow-y-hidden rounded-full bg-white/95 [scrollbar-width:none] px-2 shadow-high"
+      className="fixed inset-x-0 top-[calc(var(--inset-top)+0.75rem)] z-30 mx-auto w-fit max-w-[calc(100vw-1.5rem)] overflow-x-auto overflow-y-hidden rounded-full bg-white/95 [scrollbar-width:none] px-2 shadow-high"
     >
       <ol className="relative flex">
         <span aria-hidden className="absolute inset-x-8 top-[15px] h-1 rounded bg-rule" />

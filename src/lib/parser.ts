@@ -1,6 +1,5 @@
 import type { CardHistory, Transaction } from './types'
 
-const TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
 const STATIC_ALERTS = ['請輸入正確起迄日期', '語音播放次數已達上限', '系統忙碌中，請重新載入驗證碼後再試', '驗證失敗，請稍後再試']
 
 export class ParseError extends Error {}
@@ -75,25 +74,14 @@ function describe(html: string, doc: Document, period?: { start: string; end: st
 }
 
 /** Parses the result page. Every result page is in the one document. */
-export function parseHtml(html: string, period?: { start: string; end: string }, trace = ''): CardHistory {
+export function parseHtml(html: string, period?: { start: string; end: string }): CardHistory {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const rows = [...doc.querySelectorAll('div[id^="pg"] tr')]
     .map((tr) => [...tr.querySelectorAll('td')].map((td) => clean(td.textContent)))
     .filter((cells) => cells.length > 0)
   if (!rows.length) {
     const message = siteMessage(doc)
-    throw new ParseError(message ? `悠遊卡官網回覆：${message}` : `官網沒有回傳交易，也沒有說明原因。請確認卡號和生日（非記名卡要留空），再試一次。診斷碼：${describe(html, doc, period)}${trace && `-${trace}`}`)
+    throw new ParseError(message ? `悠遊卡官網回覆：${message}` : `官網沒有回傳交易，也沒有說明原因。請確認卡號和生日（非記名卡要留空），再試一次。診斷碼：${describe(html, doc, period)}`)
   }
   return build(rows, clean(doc.body.textContent), period)
-}
-
-/** Parses rows copied from the page, where cells are separated by tabs. */
-export function parseText(text: string): CardHistory {
-  if (/<t[dr][\s>]/i.test(text)) return parseHtml(text)
-  const rows = text
-    .split(/\r?\n/)
-    .map((line) => line.split('\t').map(clean))
-    .filter((cells) => TIME.test(cells[0]))
-  if (!rows.length) throw new ParseError('沒有讀到交易紀錄，請從官網結果頁全選複製，或改用存檔匯入')
-  return build(rows, clean(text))
 }

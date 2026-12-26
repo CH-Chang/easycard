@@ -4,7 +4,8 @@ import { analyzeMonth, guessMode, monthsOf, type Settings } from './analyze'
 import { addMonths, monthEnd } from './dates'
 import { demoHistory } from './demo'
 import { mergeReports, stateOf } from './ledger'
-import { parseHtml, parseText } from './parser'
+import { rememberCard } from './cards'
+import { parseHtml } from './parser'
 import { PASSES, REGIONS } from './rules'
 import type { CardHistory, Transaction } from './types'
 
@@ -42,16 +43,10 @@ describe('parser', () => {
     expect(h.transactions[0]).toMatchObject({ amount: 20, balance: -11, tripCount: 3, tripAmount: 1060, provider: '測試捷運' })
     expect([h.start, h.end, h.expiry]).toEqual(['2026-01-01', '2026-01-31', '2040-12-31'])
   })
-  it('reads copied text and ignores the lines around it', () => {
-    const h = parseText('交易時間\t交易類別\n2026-01-20 18:01:02\t扣款\t甲站\t1,020\t-11\t0\t0\t3\t1,060\t測試捷運\n第 1 頁')
-    expect(h.transactions[0].amount).toBe(1020)
-    expect(h.exactPeriod).toBe(false)
-  })
   it('reports site messages, missing rows and changed columns', () => {
     const empty = '<div class="column_left"><p class="csp008"></p><div><h1>查無資料</h1></div></div>'
     expect(() => parseHtml(empty)).toThrow('查無資料')
     expect(() => parseHtml('<input id="cardIdInput" value="1234567890123456">')).toThrow(/診斷碼：len\d+-form1-card1-period0-exp0-pg0-tr0-td0$/)
-    expect(() => parseText('hello')).toThrow('沒有讀到')
     expect(() => parseHtml(FIXTURE.replace('<td>-11</td>', '<td>N/A</td>'))).toThrow('改版')
   })
 })
@@ -150,6 +145,12 @@ describe('ledger', () => {
   it('leaves out unfinished months', () => {
     expect(mergeReports([], '1234', [{ ...report, complete: false }])).toEqual([])
   })
+})
+
+it('remembers cards newest first, without duplicates, up to six', () => {
+  const card = (id: string, birthday = '') => ({ id, birthday })
+  expect(rememberCard([card('1'), card('2')], card('2', '0710'))).toEqual([card('2', '0710'), card('1')])
+  expect(rememberCard(['1', '2', '3', '4', '5', '6'].map((id) => card(id)), card('7'))).toHaveLength(6)
 })
 
 it('handles month arithmetic across years and leap days', () => {

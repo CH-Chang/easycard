@@ -1,14 +1,15 @@
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from 'motion/react'
-import { ArrowUpRight, FileUp, LoaderCircle, Nfc, RefreshCw } from 'lucide-react'
+import { LoaderCircle, Nfc, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { rememberCard, type SavedCard } from '../lib/cards'
 import { addDays, addMonths, monthStart, taipeiToday } from '../lib/dates'
-import { parseHtml, parseText } from '../lib/parser'
-import { fetchCaptcha, RelayError, submitQuery, type Captcha } from '../lib/relay'
+import { fetchCaptcha, submitQuery, type Captcha } from '../lib/easycard'
+import { parseHtml } from '../lib/parser'
+import { useStored } from '../lib/stored'
 import type { CardHistory } from '../lib/types'
+import { SavedCards } from './SavedCards'
 import { Button, Segmented } from './ui'
 
-const OFFICIAL = 'https://ezweb.easycard.com.tw/search/CardSearch.php'
-type Tab = 'live' | 'import'
 type OnResult = (history: CardHistory, card: string) => void
 
 function FloatingCard({ number, busy }: { number: string; busy: boolean }) {
@@ -62,21 +63,32 @@ function ErrorNote({ text }: { text: string }) {
   return <motion.p role="alert" initial={{ x: 0, opacity: 0 }} animate={{ x: [0, -9, 8, -5, 3, 0], opacity: 1 }} className="rounded-xl bg-red/10 px-4 py-3 text-sm font-bold text-[#a3231a]">{text}</motion.p>
 }
 
-function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string; setCard: (v: string) => void; setBusy: (v: boolean) => void; onResult: OnResult; toImport: () => void }) {
+function LiveForm({ card, setCard, setBusy, onResult }: { card: string; setCard: (v: string) => void; setBusy: (v: boolean) => void; onResult: OnResult }) {
   const [birthday, setBirthday] = useState('')
+  const [cards, setCards] = useStored<SavedCard[]>('easycard.cards', [])
   const [range, setRange] = useState<'date3m' | 'date1y'>('date3m')
   const [captcha, setCaptcha] = useState<Captcha | null>(null)
   const [answer, setAnswer] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<{ text: string; offline: boolean } | null>(null)
+  const [error, setError] = useState('')
   const answerRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => setBusy(loading), [loading, setBusy])
-  useEffect(() => { if (captcha) answerRef.current?.focus() }, [captcha])
+  useEffect(() => {
+    if (!captcha) return
+    // The keyboard covers half the screen, so keep the image and the field above it.
+    const reveal = () => answerRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    answerRef.current?.focus({ preventScroll: true })
+    const timer = setTimeout(reveal, 350)
+    window.visualViewport?.addEventListener('resize', reveal)
+    return () => {
+      clearTimeout(timer)
+      window.visualViewport?.removeEventListener('resize', reveal)
+    }
+  }, [captcha])
 
   const fail = (e: unknown) => {
-    const offline = e instanceof RelayError && ['offline', 'upstream', 'internal'].includes(e.code)
-    setError({ text: e instanceof Error ? e.message : '查詢失敗，請再試一次', offline })
+    setError(e instanceof Error ? e.message : '查詢失敗，請再試一次')
   }
   const load = async () => {
     setAnswer('')
@@ -84,24 +96,30 @@ function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string
   }
   const run = async (task: () => Promise<void>) => {
     setLoading(true)
-    setError(null)
+    setError('')
     try { await task() } catch (e) { fail(e) } finally { setLoading(false) }
+  }
+  const pick = (c: SavedCard) => {
+    setCard(c.id)
+    setBirthday(c.birthday)
+    void run(load)
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!/^\d{1,16}$/.test(card)) return setError({ text: '請輸入卡片上的卡號，最多 16 碼數字', offline: false })
-    if (!/^(\d{4})?$/.test(birthday)) return setError({ text: '生日請填月日四碼，例如 7 月 10 日填 0710', offline: false })
+    if (!/^\d{1,16}$/.test(card)) return setError('請輸入卡片上的卡號，最多 16 碼數字')
+    if (!/^(\d{4})?$/.test(birthday)) return setError('生日請填月日四碼，例如 7 月 10 日填 0710')
     if (!captcha) return void run(load)
-    if (!answer.trim()) return setError({ text: '請輸入圖中的驗證碼', offline: false })
+    if (!answer.trim()) return setError('請輸入圖中的驗證碼')
     void run(async () => {
       const today = taipeiToday()
       const end = addDays(today, -1)
       // The official page defines three months as 92 days before yesterday.
       const period = { end, start: range === 'date3m' ? addDays(end, -92) : monthStart(addMonths(today.slice(0, 7), -11)) }
       try {
-        const { html, lost, trace } = await submitQuery({ session: captcha.session, cardId: card, birthday, captcha: answer.trim().normalize('NFKC'), range, ...period })
-        if (lost) throw new Error('和悠遊卡官網的連線中斷了，請用新的驗證碼再查一次')
-        onResult(parseHtml(html, period, trace), card.slice(-4))
+        const html = await submitQuery({ captcha, answer: answer.trim().normalize('NFKC'), cardId: card, birthday, range, ...period })
+        const history = parseHtml(html, period)
+        setCards((all) => rememberCard(all, { id: card, birthday }))
+        onResult(history, card.slice(-4))
         setCaptcha(null)
       } catch (err) {
         // A captcha works once, so every retry needs a new one.
@@ -113,6 +131,7 @@ function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-4">
+      <SavedCards cards={cards} current={card} disabled={loading} pick={pick} remove={(id) => setCards((all) => all.filter((c) => c.id !== id))} />
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <label className="grid gap-1.5 text-sm font-bold">卡片外觀卡號
           <input className="field num text-lg font-medium" inputMode="numeric" autoComplete="off" placeholder="16 碼數字" value={card} onChange={(e) => setCard(e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 16))} />
@@ -127,7 +146,7 @@ function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string
         {captcha && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="-mx-2 overflow-hidden px-2">
             <div className="flex items-end gap-3 py-2">
-              <motion.img key={captcha.session} initial={{ rotateX: 90 }} animate={{ rotateX: 0 }} src={captcha.image} alt="驗證碼圖片" className="h-13 w-32 shrink-0 rounded-xl sm:w-40 bg-white object-contain ring-2 ring-rule" />
+              <motion.img key={captcha.token} initial={{ rotateX: 90 }} animate={{ rotateX: 0 }} src={captcha.image} alt="驗證碼圖片" className="h-13 w-32 shrink-0 rounded-xl sm:w-40 bg-white object-contain ring-2 ring-rule" />
               <motion.button type="button" aria-label="換一張驗證碼" disabled={loading} onClick={() => void run(load)} whileHover={{ rotate: 90 }} whileTap={{ rotate: 360, scale: 0.85 }} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sky text-blue"><RefreshCw size={20} /></motion.button>
               <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-bold">驗證碼
                 <input ref={answerRef} className="field num text-lg font-medium" autoComplete="off" value={answer} onChange={(e) => setAnswer(e.target.value)} />
@@ -136,8 +155,7 @@ function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string
           </motion.div>
         )}
       </AnimatePresence>
-      {error && <ErrorNote key={error.text} text={error.text} />}
-      {error?.offline && <Button tone="plain" onClick={toImport}>改用官網結果匯入</Button>}
+      {error && <ErrorNote key={error} text={error} />}
       <Button type="submit" disabled={loading} className="min-h-13 text-lg">
         {loading ? <LoaderCircle className="animate-spin" /> : <Nfc />}
         {loading ? '連線中' : captcha ? '查詢紀錄' : '取得驗證碼'}
@@ -146,54 +164,11 @@ function LiveForm({ card, setCard, setBusy, onResult, toImport }: { card: string
   )
 }
 
-function ImportForm({ onResult }: { onResult: OnResult }) {
-  const [text, setText] = useState('')
-  const [last, setLast] = useState('')
-  const [error, setError] = useState('')
-  const [over, setOver] = useState(false)
-  const read = (content: string) => {
-    try { setError(''); onResult(parseText(content), last) } catch (e) { setError(e instanceof Error ? e.message : '無法讀取') }
-  }
-  const readFile = async (file: File | undefined) => { if (file) read(await file.text()) }
-  return (
-    <div className="grid gap-4">
-      <ol className="grid list-decimal gap-1 pl-5 text-sm text-soft marker:font-bold marker:text-blue">
-        <li>到 <a className="link" href={OFFICIAL} target="_blank" rel="noreferrer">悠遊卡官網<ArrowUpRight className="inline" size={14} /></a> 查詢，期間選到涵蓋整個上個月。</li>
-        <li>在結果頁按 Ctrl＋S 存檔，把 .html 檔拖進來。</li>
-      </ol>
-      <motion.label
-        animate={{ scale: over ? 1.03 : 1 }}
-        whileHover={{ scale: 1.015 }}
-        whileTap={{ scale: 0.98 }}
-        onDragOver={(e) => { e.preventDefault(); setOver(true) }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); void readFile(e.dataTransfer.files[0]) }}
-        className={`group grid cursor-pointer place-items-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center font-bold transition-colors focus-within:border-blue ${over ? 'border-blue bg-blue/10' : 'border-[#8fa9c0] hover:border-blue hover:bg-blue/5'}`}
-      >
-        <FileUp className="text-blue transition-transform duration-300 group-hover:-translate-y-1.5" />
-        把存好的檔案拖到這裡，或點一下選擇
-        <input type="file" accept=".html,.htm,.txt" className="sr-only" onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = '' }} />
-      </motion.label>
-      <label className="grid gap-1.5 text-sm font-bold">也可以貼上複製的表格（只會有畫面上那一頁）
-        <textarea rows={2} className="field font-normal" value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <div className="flex items-end gap-3">
-        <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-bold">卡號末四碼（分辨多張卡用，可不填）
-          <input className="field num text-lg font-medium" inputMode="numeric" value={last} onChange={(e) => setLast(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-        </label>
-        <Button disabled={!text.trim()} onClick={() => read(text)}>讀取貼上內容</Button>
-      </div>
-      {error && <ErrorNote key={error} text={error} />}
-    </div>
-  )
-}
-
 export function Hero({ onResult, onDemo }: { onResult: OnResult; onDemo: () => void }) {
-  const [tab, setTab] = useState<Tab>('live')
   const [card, setCard] = useState('')
   const [busy, setBusy] = useState(false)
   return (
-    <section id="query" className="overflow-x-clip mx-auto grid min-h-svh max-w-6xl items-center gap-x-14 gap-y-4 px-5 pt-24 pb-14 lg:grid-cols-2">
+    <section id="query" className="overflow-x-clip mx-auto grid min-h-svh max-w-6xl items-center gap-x-14 gap-y-4 px-5 pt-[calc(var(--inset-top)+6.5rem)] pb-14 lg:grid-cols-2">
       <div className="lg:self-end">
         <motion.h1 initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 90, damping: 16 }} className="text-[2.6rem] leading-[1.15] font-black sm:text-6xl">
           上個月通勤，<br /><span className="text-blue">划算嗎？</span>
@@ -203,14 +178,9 @@ export function Hero({ onResult, onDemo }: { onResult: OnResult; onDemo: () => v
         </motion.p>
       </div>
       <motion.div initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 90, damping: 17, delay: 0.12 }} className="panel p-5 sm:p-7 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <div className="mb-5"><Segmented label="取得紀錄的方式" value={tab} onChange={setTab} options={[{ value: 'live', label: '輸入卡號查詢' }, { value: 'import', label: '匯入官網結果' }]} /></div>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={tab} initial={{ opacity: 0, x: tab === 'live' ? -30 : 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: tab === 'live' ? 30 : -30 }} transition={{ duration: 0.2 }}>
-            {tab === 'live' ? <LiveForm {...{ card, setCard, setBusy, onResult }} toImport={() => setTab('import')} /> : <ImportForm onResult={onResult} />}
-          </motion.div>
-        </AnimatePresence>
+        <LiveForm {...{ card, setCard, setBusy, onResult }} />
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 text-sm text-soft">
-          <span>卡號、生日只用來向悠遊卡官網查詢，不會儲存。</span>
+          <span>卡號和生日只存在這支手機，用來向悠遊卡官網查詢。</span>
           <button type="button" className="link min-h-11" onClick={onDemo}>先看示範資料</button>
         </div>
       </motion.div>

@@ -33,7 +33,7 @@ function DailyChart({ report }: { report: MonthReport }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-bold">每天的車資</h3>
         <p className="num min-h-6 text-soft" aria-live="polite">
-          {day ? `${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}　${yuan(day.amount)}　${day.rides} 趟` : '移到長條上看當天金額'}
+          {day ? `${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}　${yuan(day.amount)}　${day.rides} 趟` : '點長條看當天金額'}
         </p>
       </div>
       <div className="relative mt-4 h-44" onPointerLeave={() => setHover(null)}>

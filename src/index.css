@@ -17,9 +17,9 @@
   --shadow-high: 0 2px 4px #12263f14, 0 28px 50px -18px #12263f57;
 }
 
-:root { color-scheme: light; }
-html { background: var(--color-sky); scroll-padding-top: 2.75rem; }
-body { color: var(--color-ink); font-family: var(--font-sans); overflow-x: clip; line-break: strict; }
+:root { color-scheme: light; --inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); }
+html { background: var(--color-sky); scroll-padding-top: calc(var(--inset-top) + 2.75rem); }
+body { color: var(--color-ink); font-family: var(--font-sans); overflow-x: clip; padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)); -webkit-tap-highlight-color: transparent; line-break: strict; }
 h1, h2, h3 { text-wrap: balance; }
 button, select, summary, [role='switch'] { cursor: pointer; }
 ::selection { background: var(--color-lamp); }

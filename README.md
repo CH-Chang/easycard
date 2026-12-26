@@ -1,32 +1,35 @@
 # 嗶一下划算嗎
 
-查悠遊卡搭乘紀錄，算出上個月通勤划不划算，並追蹤回饋領了沒。
+Android App。查悠遊卡搭乘紀錄，算出上個月通勤划不划算，並追蹤回饋領了沒。
 
 > 非官方工具，與悠遊卡股份有限公司無關。請只查詢自己的卡片。
 
-## 架構
+## 運作方式
 
-| 部分 | 位置 | 說明 |
-|---|---|---|
-| 前端 | `src/`，Cloudflare Pages `easycard-web` | React、Tailwind CSS、Motion。解析與試算都在瀏覽器執行 |
-| 查詢中繼 | `relay/`，Cloudflare Worker `easycard-api` | 悠遊卡網站沒有開放 CORS，所以需要轉送。不儲存、不記錄任何資料 |
+React、Tailwind CSS、Motion 做的畫面，用 Capacitor 包成 App。手機直接連到悠遊卡官網，沒有中間伺服器；查詢流程參考 [easycard-mcp](https://github.com/MCP-tw/easycard-mcp)，驗證碼由使用者自己輸入。
 
-查詢流程參考 [easycard-mcp](https://github.com/MCP-tw/easycard-mcp)。有兩個限制要注意：
+- 查過的卡號和生日、回饋領取紀錄，只存在 App 的私有空間，不會進 Android 雲端備份。
+- 交易紀錄只留在記憶體，關掉 App 就消失。
 
-- 悠遊卡網站會拒絕台灣以外的 Cloudflare 連線，`relay/wrangler.toml` 的 `placement` 不能拿掉。
-- 驗證碼 token 綁定來源 IP，而 Cloudflare 的出口 IP 會變動，所以前端遇到 `token` 錯誤會自動重送。
+## 開發
 
-瀏覽器只會保存設定，以及回饋的月份、金額、卡號末四碼。
-
-## 開發與部署
+需要 Node.js 24、JDK 21 和 Android SDK。
 
 ```bash
 npm install
-npm run dev           # http://localhost:5173，已內建查詢中繼
 npm test
-npm run deploy        # 前端
-npm run relay:deploy  # 查詢中繼
+npm run dev   # 瀏覽器開發，http://localhost:5173
+npm run apk   # 產生 release/easycard.apk
 ```
+
+官網會暫時封鎖短時間內大量連線的 IP。反覆測試時，請用環境變數 `VITE_SITE` 把 debug 版接到自己的模擬網站。
+
+## 發布
+
+1. 更新 `package.json` 的 `version`，並改寫 `RELEASE_NOTES.md`。
+2. 推送同版號的標籤，例如 `git tag v1.0.1 && git push origin v1.0.1`。
+
+GitHub Actions 會測試、簽章並建立 Release。簽章金鑰放在 repository secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`。本機用 `npm run apk` 打包的是 debug 金鑰簽章，和 Release 版不能互相覆蓋安裝。
 
 ## 更新優惠規則
 

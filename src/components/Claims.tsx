@@ -27,7 +27,7 @@ export function Claims({ ledger, today, demo, toggle, clear }: { ledger: LedgerE
   const done = entries.filter((x) => x.state === 'claimed').length
   return (
     <section id="claims" aria-labelledby="claims-title" className="mx-auto max-w-6xl px-5 py-14">
-      <Heading id="claims" title="回饋領了沒">領完按一下蓋章。{demo ? '示範資料的標記不會保留。' : '紀錄只存在這個瀏覽器，下次打開還會在。'}</Heading>
+      <Heading id="claims" title="回饋領了沒">領完按一下蓋章。{demo ? '示範資料的標記不會保留。' : '紀錄只存在這支手機，下次打開還會在。'}</Heading>
       <Reveal className="mb-6 flex flex-wrap items-end gap-x-10 gap-y-4">
         <div><p className="flex items-center gap-2 font-bold"><span className="pulse-dot h-2.5 w-2.5 rounded-full bg-green" />現在可以領</p><Money value={sum('ready')} className="text-6xl font-bold" /></div>
         <div><p className="font-bold text-soft">還沒開放</p><Money value={sum('waiting')} className="text-3xl font-bold" /></div>
@@ -59,7 +59,7 @@ export function Claims({ ledger, today, demo, toggle, clear }: { ledger: LedgerE
         </AnimatePresence>
       </ul>
       {!shown.length && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="panel p-8 text-center text-soft">{view === 'done' ? '還沒有標記領取的回饋。' : '沒有待領的回饋。完整月份的回饋會自動出現在這裡。'}</motion.p>}
-      {!demo && ledger.length > 0 && <button type="button" className="link mt-5 min-h-11 text-sm" onClick={clear}>清除這個瀏覽器裡的領取紀錄</button>}
+      {!demo && ledger.length > 0 && <button type="button" className="link mt-5 min-h-11 text-sm" onClick={clear}>清除手機裡的領取紀錄</button>}
     </section>
   )
 }

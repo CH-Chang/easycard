@@ -8,19 +8,10 @@ import { analyzeMonth, monthsOf, type Settings } from './lib/analyze'
 import { addMonths, taipeiToday } from './lib/dates'
 import { demoHistory } from './lib/demo'
 import { mergeReports, type LedgerEntry } from './lib/ledger'
+import { useStored } from './lib/stored'
 import type { CardHistory } from './lib/types'
 
 const DEFAULTS: Settings = { city: '台北市', resident: false, tpass: false, overrides: {} }
-
-function useStored<T>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => {
-    try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial } catch { return initial }
-  })
-  useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* private mode: lasts until the tab closes */ }
-  }, [key, value])
-  return [value, setValue] as const
-}
 
 interface Source { history: CardHistory; card: string; demo: boolean }
 
@@ -46,6 +37,7 @@ export default function App() {
   const show = (next: Source) => {
     const months = monthsOf(next.history)
     const previous = addMonths(today.slice(0, 7), -1)
+    navigator.vibrate?.(35)
     setGate((g) => g + 1)
     // Swap the page while the gate is closed.
     setTimeout(() => {
@@ -55,7 +47,10 @@ export default function App() {
     }, 420)
   }
   const update = (change: Partial<Settings>) => setSettings((s) => ({ ...s, ...change }))
-  const toggle = (id: string) => setLedger((all) => all.map((e) => (e.id === id ? { ...e, claimedAt: e.claimedAt ? null : today } : e)))
+  const toggle = (id: string) => {
+    navigator.vibrate?.([15, 60, 40])
+    setLedger((all) => all.map((e) => (e.id === id ? { ...e, claimedAt: e.claimedAt ? null : today } : e)))
+  }
   const hasClaims = Boolean(source) || ledger.length > 0
   const ids = useMemo(() => ['query', ...(source ? ['verdict', 'rebates', 'passes'] : []), ...(hasClaims ? ['claims'] : []), ...(source ? ['rides'] : [])], [source, hasClaims])
 

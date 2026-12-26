@@ -1,17 +1,18 @@
 {
   "name": "easycard",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "relay:deploy": "wrangler deploy --config relay/wrangler.toml",
-    "deploy": "npm run build && wrangler pages deploy dist --project-name easycard-web --branch main"
+    "apk": "npm run build && cap sync android && node scripts/apk.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@fontsource-variable/noto-sans-tc": "^6.0.0",
     "@fontsource/barlow-semi-condensed": "^6.0.0",
     "lucide-react": "^1.96.0",
@@ -20,6 +21,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -29,7 +31,6 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
+    "vitest": "^5.1.2"
   }
 }
