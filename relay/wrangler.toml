@@ -1,0 +1,18 @@
+name = "easycard-api"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+routes = [{ pattern = "easycard-api.0000886.xyz", custom_domain = true }]
+
+# Required: the EasyCard site refuses connections from Cloudflare outside Taiwan.
+[placement]
+region = "gcp:asia-east1"
+
+[vars]
+ALLOWED_ORIGINS = "https://easycard.0000886.xyz,https://easycard-web.pages.dev"
+
+# Requests carry a card number and birthday, so nothing is logged.
+[observability]
+enabled = false

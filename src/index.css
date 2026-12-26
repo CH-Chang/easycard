@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-sky: #e8f0f6;
+  --color-ink: #12263f;
+  --color-soft: #4c6079;
+  --color-rule: #cfdce7;
+  --color-blue: #0b6fc2;
+  --color-red: #e0453a;
+  --color-green: #0e9068;
+  --color-amber: #d98a00;
+  --color-violet: #8a5ac8;
+  --color-lamp: #ffc53d;
+  --font-sans: 'Noto Sans TC Variable', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --font-num: 'Barlow Semi Condensed', 'Noto Sans TC Variable', sans-serif;
+  --shadow-lift: 0 1px 2px #12263f14, 0 12px 32px -12px #12263f2e;
+  --shadow-high: 0 2px 4px #12263f14, 0 28px 50px -18px #12263f57;
+}
+
+:root { color-scheme: light; }
+html { background: var(--color-sky); scroll-padding-top: 2.75rem; }
+body { color: var(--color-ink); font-family: var(--font-sans); overflow-x: clip; line-break: strict; }
+h1, h2, h3 { text-wrap: balance; }
+button, select, summary, [role='switch'] { cursor: pointer; }
+::selection { background: var(--color-lamp); }
+
+/* Keyboard focus: the ring lands from outside, like a reader locking on. */
+:focus-visible { outline: 3px solid var(--color-lamp); outline-offset: 3px; animation: focus-land 0.28s ease-out; }
+@keyframes focus-land { from { outline-offset: 12px; outline-color: transparent; } }
+
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.panel { background: #fff; border-radius: 1.5rem; box-shadow: var(--shadow-lift); }
+
+.field {
+  width: 100%; border-radius: 0.9rem; border: 2px solid var(--color-rule); background: #fff;
+  padding: 0.7rem 0.95rem; transition: border-color 0.2s, box-shadow 0.25s, transform 0.25s;
+}
+.field:hover { border-color: #8fb4d4; }
+.field:focus { outline: none; border-color: var(--color-blue); box-shadow: 0 0 0 5px #0b6fc226; transform: translateY(-1px); }
+.field::placeholder { color: #6b7d92; }
+
+.link { position: relative; font-weight: 600; color: var(--color-blue); }
+.link::after { content: ''; position: absolute; inset: auto 0 -2px; height: 2px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform 0.3s; }
+.link:hover::after, .link:focus-visible::after { transform: scaleX(1); }
+
+.ripple { position: absolute; border-radius: 50%; border: 2px solid currentColor; pointer-events: none; width: 24px; height: 24px; margin: -12px; animation: ripple 0.7s ease-out forwards; }
+@keyframes ripple { from { opacity: 0.7; } to { transform: scale(12); opacity: 0; } }
+
+.bob { animation: bob 6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-14px) rotate(1.2deg); } }
+
+.sheen { background: linear-gradient(110deg, transparent 35%, #ffffff66 48%, transparent 60%) 0 0 / 260% 100%; animation: sheen 5.5s ease-in-out infinite; }
+@keyframes sheen { from { background-position: 130% 0; } 60%, to { background-position: -60% 0; } }
+
+.wave { animation: wave 2.6s ease-out infinite; }
+@keyframes wave { from { transform: scale(0.55); opacity: 0.75; } to { transform: scale(1.5); opacity: 0; } }
+
+.pulse-dot { position: relative; }
+.pulse-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: pulse 2.2s ease-out infinite; }
+@keyframes pulse { to { transform: scale(2.6); opacity: 0; } }
+
+.track-flow { background-image: linear-gradient(90deg, transparent 0 60%, #ffffff8c 60% 100%); background-size: 18px 100%; animation: flow 1s linear infinite; }
+@keyframes flow { to { background-position: 18px 0; } }
+
+.engine { animation: engine 0.9s ease-in-out infinite; }
+@keyframes engine { 50% { transform: translateY(-1.5px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+  .train { display: none; }
+}

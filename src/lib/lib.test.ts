@@ -1,0 +1,150 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { analyzeMonth, guessMode, monthsOf, type Settings } from './analyze'
+import { addMonths, monthEnd } from './dates'
+import { demoHistory } from './demo'
+import { mergeReports, stateOf } from './ledger'
+import { parseHtml, parseText } from './parser'
+import type { CardHistory, Transaction } from './types'
+
+const FIXTURE = readFileSync('src/lib/result.fixture.html', 'utf8')
+const settings: Settings = { city: '台北市', resident: false, tpass: true, tpassSince: '', overrides: {} }
+
+function rides(provider: string, count: number, amount: number, extra: Partial<Transaction> = {}): Transaction[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `${provider}${i}`,
+    time: `2026-11-${String((i % 28) + 1).padStart(2, '0')} 08:00:00`,
+    kind: '扣款',
+    location: '測試',
+    amount,
+    balance: 100,
+    tripCount: 0,
+    tripAmount: 0,
+    provider,
+    ...extra,
+  }))
+}
+const history = (...transactions: Transaction[]): CardHistory => ({
+  start: '2026-11-01',
+  end: '2026-12-25',
+  exactPeriod: true,
+  expiry: null,
+  transactions,
+})
+const november = (rows: Transaction[], s: Partial<Settings> = {}) => analyzeMonth(history(...rows), '2026-11', { ...settings, ...s })
+const amountOf = (r: ReturnType<typeof november>, id: string) => r.rebates.find((x) => x.scheme.id === id)?.amount
+
+describe('parser', () => {
+  it('reads every page, the period and the expiry date', () => {
+    const h = parseHtml(FIXTURE)
+    expect(h.transactions).toHaveLength(3)
+    expect(h.transactions[0]).toMatchObject({ amount: 20, balance: -11, tripCount: 3, tripAmount: 1060, provider: '測試捷運' })
+    expect([h.start, h.end, h.expiry]).toEqual(['2026-01-01', '2026-01-31', '2040-12-31'])
+  })
+  it('reads copied text and ignores the lines around it', () => {
+    const h = parseText('交易時間\t交易類別\n2026-01-20 18:01:02\t扣款\t甲站\t1,020\t-11\t0\t0\t3\t1,060\t測試捷運\n第 1 頁')
+    expect(h.transactions[0].amount).toBe(1020)
+    expect(h.exactPeriod).toBe(false)
+  })
+  it('reports site messages, missing rows and changed columns', () => {
+    const empty = '<div class="column_left"><p class="csp008"></p><div><h1>查無資料</h1></div></div>'
+    expect(() => parseHtml(empty)).toThrow('查無資料')
+    expect(() => parseText('hello')).toThrow('沒有讀到')
+    expect(() => parseHtml(FIXTURE.replace('<td>-11</td>', '<td>N/A</td>'))).toThrow('改版')
+  })
+})
+
+describe('guessMode', () => {
+  it.each([
+    ['臺北捷運', '市政府', 30, 'metro'],
+    ['首都客運', '307', 15, 'bus'],
+    ['葛瑪蘭客運', '臺北轉運站', 143, 'intercity'],
+    ['統聯客運', '台中', 20, 'bus'],
+    ['臺灣鐵路', '板橋', 15, 'tra'],
+    ['桃園大眾捷運', 'A1', 70, 'tymetro'],
+    ['高雄捷運', '左營', 20, 'khmetro'],
+    ['全家便利商店', '捷運店', 45, 'other'],
+    ['YouBike', '', 10, 'bike'],
+  ])('%s %s -> %s', (provider, location, amount, mode) => {
+    expect(guessMode({ provider, location, amount })).toBe(mode)
+  })
+})
+
+describe('rebates', () => {
+  it('changes tier at exactly 11 and 31 bus rides', () => {
+    expect(amountOf(november(rides('首都客運', 10, 15)), 'tpass-bus')).toBe(0)
+    expect(amountOf(november(rides('首都客運', 11, 15)), 'tpass-bus')).toBe(25) // 24.75 up
+    expect(amountOf(november(rides('首都客運', 30, 15)), 'tpass-bus')).toBe(68) // 67.5 up
+    expect(amountOf(november(rides('首都客運', 31, 15)), 'tpass-bus')).toBe(140) // 139.5 up
+  })
+  it('matches the published intercity examples', () => {
+    expect(amountOf(november(rides('統聯客運', 2, 803)), 'tpass-intercity')).toBe(241)
+    expect(amountOf(november(rides('統聯客運', 4, 803)), 'tpass-intercity')).toBe(964)
+  })
+  it('uses the metro full-fare counter only when its ride count agrees', () => {
+    const rows = rides('臺北捷運', 21, 20)
+    rows[20] = { ...rows[20], tripCount: 21, tripAmount: 588 }
+    expect(amountOf(november(rows), 'metro')).toBe(59)
+    rows[20] = { ...rows[20], tripCount: 99 }
+    expect(amountOf(november(rows), 'metro')).toBe(42)
+  })
+  it('caps TPASS and counts only rides after registration', () => {
+    expect(amountOf(november(rides('統聯客運', 12, 803)), 'tpass-intercity')).toBe(2500)
+    const late = november(rides('首都客運', 28, 15), { tpassSince: '2026-11-20' })
+    expect(late.rebates[0].rides).toBe(8)
+  })
+  it('reports the rebate as missed when not registered', () => {
+    const r = november(rides('首都客運', 31, 15), { tpass: false })
+    expect([r.rebateTotal, r.missedTotal, r.net]).toEqual([0, 140, 465])
+  })
+  it('ignores top-ups, pass purchases and free rides', () => {
+    const r = november([
+      ...rides('首都客運', 5, 0),
+      ...rides('示範超商', 1, 500, { kind: '加值' }),
+      ...rides('臺北捷運', 1, 1200, { kind: '購買定期票' }),
+    ])
+    expect([r.transit, r.rides, r.usesPass]).toEqual([0, 0, true])
+  })
+})
+
+describe('passes', () => {
+  it('compares a pass with fares after rebates', () => {
+    const r = november(rides('臺北捷運', 50, 40)) // 2000, back 300 + 40
+    expect(r.best).toMatchObject({ covered: 2000, saving: 460 })
+    expect(r.best!.pass.id).toBe('north')
+  })
+  it('uses the resident price only for residents', () => {
+    const rows = rides('台中捷運', 20, 30)
+    expect(november(rows, { city: '台中市' }).passes.find((p) => p.pass.id === 'taichung')!.price).toBe(599)
+    expect(november(rows, { city: '台中市', resident: true }).passes.find((p) => p.pass.id === 'taichung')!.price).toBe(299)
+  })
+})
+
+describe('ledger', () => {
+  const report = november(rides('首都客運', 31, 15))
+  it('opens on the 25th and lasts one year', () => {
+    const [e] = mergeReports([], '1234', [report])
+    expect([e.opens, e.expires]).toEqual(['2026-12-25', '2027-12-24'])
+    expect(['2026-12-24', '2026-12-25', '2027-12-24', '2027-12-25'].map((d) => stateOf(e, d))).toEqual(['waiting', 'ready', 'ready', 'expired'])
+  })
+  it('keeps claims on a new query, and drops corrected entries', () => {
+    const [e] = mergeReports([], '1234', [report])
+    const claimed = [{ ...e, claimedAt: '2026-12-26' }]
+    expect(mergeReports(claimed, '1234', [report])[0].claimedAt).toBe('2026-12-26')
+    expect(mergeReports([e], '1234', [november([])])).toEqual([])
+    expect(mergeReports([e], '9999', [november([])])).toEqual([e])
+  })
+  it('leaves out unfinished months', () => {
+    expect(mergeReports([], '1234', [{ ...report, complete: false }])).toEqual([])
+  })
+})
+
+it('handles month arithmetic across years and leap days', () => {
+  expect([addMonths('2026-12', 1), addMonths('2026-01', -1), monthEnd('2028-02')]).toEqual(['2027-01', '2025-12', '2028-02-29'])
+})
+
+it('builds a demo with a complete previous month', () => {
+  const demo = demoHistory('2026-12-26')
+  expect(monthsOf(demo)).toEqual(['2026-12', '2026-11', '2026-10', '2026-09'])
+  expect(analyzeMonth(demo, '2026-11', settings).rebateTotal).toBeGreaterThan(100)
+})
