@@ -39,6 +39,12 @@ GitHub Actions 會測試、簽章並建立 Release，已安裝的 App 就會提�
 
 回饋級距與月票價格都在 `src/lib/rules.ts`，最後查證日期是 2026-12-26。標成 `confidence: 'check'` 的規則來自媒體或舊公告，畫面上會提醒使用者。
 
+站間票價在 `src/lib/fares.json`，由 `node scripts/fares.mjs` 從交通部 [TDX](https://tdx.transportdata.tw) 開放資料產生。業者調整票價後要重新執行。
+
+### 月票搭乘
+
+月票搭乘在紀錄上是 0 元，所以 `src/lib/estimate.ts` 會估算每一趟的原價，依序採用：使用者選的票價、卡片的累計金額、站間票價表、以前付費的紀錄、基本票價。估算值不會進到回饋領取紀錄。
+
 ## 版權與聲明
 
 Copyright © 2026 CH-Chang。保留所有權利。原始碼公開供檢視，並未以開源授權釋出。

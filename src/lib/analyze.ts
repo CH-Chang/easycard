@@ -1,4 +1,5 @@
-import { addDays, addMonths, monthEnd, monthStart } from './dates'
+import { addDays, addMonths, daysBetween, monthEnd, monthStart } from './dates'
+import { estimateRides, type Ride } from './estimate'
 import { PASSES, SCHEMES, TPASS_CAP, type Pass, type Scheme } from './rules'
 import type { CardHistory, Mode, Transaction } from './types'
 
@@ -9,6 +10,10 @@ export interface Settings {
   resident: boolean
   tpass: boolean
   overrides: Overrides
+  /** The pass the user says they hold. */
+  pass?: string
+  /** Fares the user picked for a line, by `lineOf`. */
+  fares?: Record<string, number>
 }
 
 const BUS =
@@ -76,8 +81,21 @@ export interface MonthReport {
   net: number
   passes: PassOption[]
   best: PassOption | null
-  /** The month has a pass purchase, or only free taps and no paid ride. */
-  usesPass: boolean
+  /** Set when rides were made on a monthly pass. */
+  held: HeldPass | null
+}
+
+/** What a pass was worth in a month. Estimates stay in here, apart from real payments. */
+export interface HeldPass {
+  pass: Pass | null
+  /** Days of the month the pass was in use, and the share of its price for them. */
+  days: number
+  cost: number
+  rides: Ride[]
+  /** The same month had every ride been paid for. */
+  without: MonthReport
+  /** Positive when the pass paid off. */
+  saving: number
 }
 
 function rebateDates(scheme: Scheme, month: string) {
@@ -92,7 +110,7 @@ function rebateDates(scheme: Scheme, month: string) {
 
 function computeRebate(scheme: Scheme, month: string, rows: Transaction[], settings: Settings): Rebate {
   const rides = rows.length
-  let base = rows.reduce((sum, t) => sum + t.amount, 0)
+  let base = rows.reduce((sum, t) => sum + ((scheme.id === 'metro' && t.full) || t.amount), 0)
   if (scheme.id === 'metro') {
     // Taipei Metro counts full fares, before transfer discounts. The card's own
     // counter has that figure; trust it only when its ride count agrees.
@@ -114,8 +132,63 @@ function computeRebate(scheme: Scheme, month: string, rows: Transaction[], setti
   return { scheme, rides, base, percent, amount, missed: Boolean(scheme.tpass && !settings.tpass), next, ...rebateDates(scheme, month) }
 }
 
+const PASS_DAYS = 30
+const ENOUGH_FREE_RIDES = 5
+const priceOf = (pass: Pass, settings: Settings) => (settings.resident && pass.resident ? pass.resident.price : pass.price)
+
+/** The pass the user picked, or the one bought, or else the cheapest that covers the free rides. */
+function guessPass(bought: Transaction | undefined, rides: Ride[], settings: Settings): Pass | null {
+  const local = PASSES.filter((p) => p.cities.includes(settings.city))
+  const modes = new Set(rides.map((r) => r.mode))
+  return (
+    local.find((p) => p.id === settings.pass) ??
+    local.find((p) => bought && [p.price, p.resident?.price].includes(bought.amount)) ??
+    local.filter((p) => [...modes].every((m) => p.modes.includes(m))).sort((a, b) => priceOf(a, settings) - priceOf(b, settings))[0] ??
+    local[0] ??
+    null
+  )
+}
+
+function heldPass(history: CardHistory, month: string, settings: Settings, actual: MonthReport): HeldPass | null {
+  const all = estimateRides(
+    history.transactions.filter(isSpending).map((t) => ({ t, mode: modeOf(t, settings.overrides) })),
+    settings,
+  ).filter((r) => r.t.time.startsWith(month))
+  const rides = all.filter((r) => r.free)
+  const bought = history.transactions.find((t) => isPass(t) && t.time.slice(0, 10) > addDays(monthStart(month), -PASS_DAYS) && t.time.slice(0, 7) <= month)
+  const onRoad = (r: Ride) => r.mode === 'bus' || r.mode === 'intercity'
+  const freeRail = rides.filter((r) => !onRoad(r)).length
+  const freeBus = rides.length - freeRail
+  // Taichung residents ride buses free without a pass.
+  const busMeansPass = !(settings.city === '台中市' && settings.resident) && freeBus > all.filter((r) => !r.free && onRoad(r)).length
+  if (!bought && freeRail < ENOUGH_FREE_RIDES && !(busMeansPass && rides.length >= ENOUGH_FREE_RIDES)) return null
+  if (!rides.length) return null
+
+  const pass = guessPass(bought, rides, settings)
+  // Paid rides the pass covers show that it began or ended within the month.
+  const covered = all.filter((r) => !r.free && pass?.modes.includes(r.mode)).map((r) => r.t.time)
+  const [first, last] = [rides[0].t.time, rides[rides.length - 1].t.time]
+  const from = covered.some((time) => time < first) ? first.slice(0, 10) : monthStart(month)
+  const end = history.end < monthEnd(month) ? history.end : monthEnd(month)
+  const to = covered.some((time) => time > last) ? last.slice(0, 10) : end
+  const days = Math.min(PASS_DAYS, daysBetween(from, to) + 1)
+  const cost = pass ? Math.round((priceOf(pass, settings) * days) / PASS_DAYS) : 0
+
+  const fares = new Map(rides.map((r) => [r.t.id, r]))
+  const without = summarize(history, month, settings, (t) => {
+    const ride = fares.get(t.id)
+    return ride ? { ...t, amount: ride.fare - ride.discount, full: ride.fare } : t
+  })
+  return { pass, days, cost, rides, without, saving: without.net - actual.net - cost }
+}
+
 export function analyzeMonth(history: CardHistory, month: string, settings: Settings): MonthReport {
-  const transactions = history.transactions.filter((t) => t.time.startsWith(month))
+  const actual = summarize(history, month, settings)
+  return { ...actual, held: heldPass(history, month, settings, actual) }
+}
+
+function summarize(history: CardHistory, month: string, settings: Settings, adjust = (t: Transaction) => t): MonthReport {
+  const transactions = history.transactions.filter((t) => t.time.startsWith(month)).map(adjust)
   const spending = transactions.filter(isSpending)
   const tagged = spending.map((t) => ({ t, mode: modeOf(t, settings.overrides) }))
   const paid = tagged.filter(({ t }) => t.amount > 0)
@@ -148,7 +221,7 @@ export function analyzeMonth(history: CardHistory, month: string, settings: Sett
 
   const passes = PASSES.filter((p) => p.cities.includes(settings.city))
     .map((pass): PassOption => {
-      const price = settings.resident && pass.resident ? pass.resident.price : pass.price
+      const price = priceOf(pass, settings)
       const covered = byMode.filter((m) => pass.modes.includes(m.mode)).reduce((s, m) => s + m.spend, 0)
       // Rides a pass covers no longer earn rebates, so compare against fares after rebates.
       const lost = sum(rebates.filter((r) => !r.missed && pass.modes.includes(r.scheme.mode)))
@@ -162,8 +235,6 @@ export function analyzeMonth(history: CardHistory, month: string, settings: Sett
     daily.push({ date, rides: rows.length, amount: rows.reduce((s, { t }) => s + t.amount, 0) })
   }
 
-  // Getting off a bus is a 0 yuan tap, so free taps next to paid rides mean nothing.
-  const freeTaps = tagged.filter(({ t, mode }) => t.amount === 0 && mode !== 'other').length
   return {
     month,
     complete: history.start <= monthStart(month) && history.end >= monthEnd(month),
@@ -178,7 +249,7 @@ export function analyzeMonth(history: CardHistory, month: string, settings: Sett
     net,
     passes,
     best: passes[0] ?? null,
-    usesPass: transactions.some(isPass) || (paidRides.length === 0 && freeTaps >= 5),
+    held: null,
   }
 }
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { analyzeMonth, guessMode, monthsOf, type Settings } from './analyze'
 import { addMonths, monthEnd } from './dates'
+import { stationFare } from './fares'
 import { demoHistory } from './demo'
 import { mergeReports, stateOf } from './ledger'
 import { CARD_LIMIT, rememberCard } from './cards'
@@ -100,17 +101,132 @@ describe('rebates', () => {
       ...rides('示範超商', 1, 500, { kind: '加值' }),
       ...rides('臺北捷運', 1, 1200, { kind: '購買定期票' }),
     ])
-    expect([r.transit, r.rides, r.usesPass]).toEqual([0, 0, true])
+    expect([r.transit, r.rides, r.held?.rides.length]).toEqual([0, 0, 5])
   })
 })
 
-describe('usesPass', () => {
+describe('station fares', () => {
+  it.each([
+    ['metro', '捷運市政府站', '江子翠', 30],
+    ['metro', '頂埔', '台北101', 50],
+    ['metro', '板橋', '中原', 20],
+    ['tymetro', 'A1台北車站', '高鐵桃園站', 155],
+    ['tra', '台北車站', '板橋', 22],
+  ] as const)('%s %s to %s', (mode, from, to, fare) => {
+    expect(stationFare(mode, from, to)).toBe(fare)
+    expect(stationFare(mode, to, from)).toBe(fare)
+  })
+  it('does not guess a station from the company name', () => {
+    expect(stationFare('metro', '臺北捷運', '市政府')).toBeNull()
+  })
+})
+
+describe('held pass', () => {
+  const tap = (time: string, provider: string, location: string, amount = 0, extra: Partial<Transaction> = {}) =>
+    rides(provider, 1, amount, { id: time, time: `2026-11-${time}:00`, location, ...extra })[0]
+  const metro = (time: string, location: string, extra: Partial<Transaction> = {}) => tap(time, '臺北捷運', location, 0, extra)
+  // Newest first, as the site lists them.
+  const month = (...rows: Transaction[]) => november(rows.reverse()).held!
+  const week = ['02', '03', '04'].flatMap((d) => [metro(`${d} 09:00`, '市政府'), metro(`${d} 18:30`, '江子翠')])
+
+  it('chains metro exits into trips', () => {
+    const held = month(...week)
+    expect(held.rides.map((r) => [r.fare, r.source])).toEqual([[20, 'base'], ...Array(5).fill([30, 'table'])])
+    expect(held.without.transit).toBe(170)
+    expect(held.saving).toBe(170 - 1200)
+  })
+  it('joins the two taps of a bus and takes the discount off the second leg', () => {
+    const held = month(...week, tap('05 08:00', '首都客運', '307'), tap('05 08:20', '首都客運', '307'), metro('05 09:00', '市政府'), metro('05 18:00', '江子翠'), tap('05 18:10', '首都客運', '307'))
+    expect(held.rides.slice(6).map((r) => [r.fare, r.discount])).toEqual([[15, 0], [30, 8], [30, 0], [15, 8]])
+  })
+  it('prefers the counter on the card', () => {
+    const counted = [1, 2, 3, 4, 5, 6].map((n) => metro(`0${n} 09:00`, '市政府', { tripCount: n, tripAmount: n * 35 }))
+    expect(month(...counted).rides.map((r) => [r.fare, r.source])).toEqual(Array(6).fill([35, 'counter']))
+  })
+  it('uses fares paid earlier, or the one picked by the user', () => {
+    const rows = [...week.toReversed(), ...rides('首都客運', 2, 0, { location: '235' })]
+    const old = rides('首都客運', 3, 30, { location: '235' }).map((t) => ({ ...t, id: `old${t.id}`, time: t.time.replace('-11-', '-10-') }))
+    const fare = (s: Partial<Settings>) => analyzeMonth(history(...rows, ...old), '2026-11', { ...settings, ...s }).held!.rides.find((r) => r.mode === 'bus')!.fare
+    expect(fare({})).toBe(30)
+    expect(fare({ fares: { '首都客運|235': 45 } })).toBe(45)
+  })
+  it.each([[7, 15], [15, 15]])('reads a transfer paid at %i as a fare of %i', (amount, fare) => {
+    const old = ['01', '02', '03'].flatMap((d) => [metro(`${d} 18:00`, '江子翠'), tap(`${d} 18:20`, '首都客運', '藍18', amount)]).map((t) => ({ ...t, id: `old${t.id}`, time: t.time.replace('-11-', '-10-') }))
+    const rows = [...week, tap('05 08:00', '首都客運', '藍18')]
+    expect(analyzeMonth(history(...rows.reverse(), ...old.reverse()), '2026-11', settings).held!.rides.at(-1)).toMatchObject({ fare, source: 'history' })
+  })
+  describe('bus taps', () => {
+    /** Estimated fares of the free rides on line 307, after the given taps in October. */
+    const fares = (old: [string, number][], free: string[] = ['05 08:00', '05 08:30']) => {
+      const before = old.map(([time, amount]) => tap(time, '首都客運', '307', amount)).map((t) => ({ ...t, id: `old${t.id}`, time: t.time.replace('-11-', '-10-') }))
+      const now = [...week, ...free.map((time) => tap(time, '首都客運', '307'))]
+      const held = analyzeMonth(history(...now.reverse(), ...before.reverse()), '2026-11', settings).held!
+      return held.rides.filter((r) => r.mode === 'bus').map((r) => r.fare)
+    }
+
+    it('adds up two sections charged on getting on and off', () => {
+      expect(fares([['01 08:00', 15], ['01 08:40', 15]])).toEqual([30])
+      expect(fares([['01 08:00', 30], ['01 08:40', 0]])).toEqual([30])
+    })
+    it('adds the transfer discount back to two sections', () => {
+      const old = [metro('01 07:50', '市政府'), tap('01 08:00', '首都客運', '307', 7), tap('01 08:40', '首都客運', '307', 15)].map((t) => ({ ...t, id: `old${t.id}`, time: t.time.replace('-11-', '-10-') }))
+      const held = analyzeMonth(history(...[...week, tap('05 08:00', '首都客運', '307')].reverse(), ...old.reverse()), '2026-11', settings).held!
+      expect(held.rides.at(-1)!.fare).toBe(30)
+    })
+    it('keeps a quick return trip as two rides', () => {
+      expect(fares([['01 08:00', 15], ['01 08:20', 0], ['01 08:40', 15], ['01 09:00', 0]])).toEqual([15])
+    })
+    it('does not take a forgotten tap off for a second section', () => {
+      expect(fares([['01 08:00', 15], ['01 08:40', 15], ['01 09:00', 0]])).toEqual([15])
+      expect(fares([['01 08:00', 15], ['01 18:00', 15], ['01 18:20', 0]])).toEqual([15])
+    })
+    it('joins charges over an hour apart only when the history lists taps off', () => {
+      expect(fares([['01 08:00', 15], ['01 09:30', 15]])).toEqual([15])
+      expect(fares([['01 08:00', 15], ['01 09:30', 15], ['02 08:00', 15], ['02 09:30', 15], ['03 08:00', 15], ['03 08:20', 0]])).toEqual([30])
+    })
+    it('goes by the usual fare when one tap off was forgotten', () => {
+      expect(fares([['01 08:00', 15], ['01 08:40', 15], ['02 08:00', 15], ['02 08:40', 15], ['03 08:00', 15]])).toEqual([30])
+    })
+    it('counts one ride when a tap on or off is missing on a pass', () => {
+      expect(fares([], ['05 08:00'])).toHaveLength(1)
+      expect(fares([], ['05 08:00', '05 18:00', '05 18:30'])).toHaveLength(2)
+      expect(fares([], ['05 08:00', '05 08:30', '05 18:30', '06 08:00', '06 08:30'])).toHaveLength(3)
+    })
+    it('joins taps across midnight', () => {
+      expect(fares([], ['05 23:50', '06 00:15'])).toHaveLength(1)
+    })
+    it('leaves a charge on a pass, such as for a forgotten tap off, out of the estimates', () => {
+      const held = month(...week, tap('05 08:00', '首都客運', '307'), tap('05 18:00', '首都客運', '307', 15), tap('05 18:30', '首都客運', '307'))
+      expect(held.rides.filter((r) => r.mode === 'bus')).toHaveLength(1)
+      expect(held.without.transit).toBe(170 + 15 + 15)
+    })
+    it('does not change the ride count for rebates', () => {
+      const r = november([tap('05 08:40', '首都客運', '307', 15), tap('05 08:00', '首都客運', '307', 15)])
+      expect([r.rides, r.transit]).toEqual([2, 30])
+    })
+  })
+  it('charges only the days in use when the pass began mid-month', () => {
+    const paid = rides('臺北捷運', 1, 30, { time: '2026-11-01 08:00:00' })
+    const held = month(...paid, ...[16, 17, 18, 19, 20].map((d) => metro(`${d} 09:00`, '市政府')))
+    expect([held.days, held.cost]).toEqual([15, 600])
+  })
+  it('keeps estimates out of the rebates to claim', () => {
+    const r = november(rides('臺北捷運', 28, 0))
+    expect(r.held!.without.rebateTotal).toBeGreaterThan(0)
+    expect([r.rebateTotal, r.net, mergeReports([], '1', [r]).length]).toEqual([0, 0, 0])
+  })
+  it('does not take the free bus rides of Taichung residents for a pass', () => {
+    expect(november(rides('台中客運', 20, 0), { city: '台中市', resident: true }).held).toBeNull()
+  })
+})
+
+describe('pass detection', () => {
   it('does not mistake the 0 yuan tap when leaving a bus for a pass', () => {
     const r = november([...rides('首都客運', 12, 15), ...rides('首都客運', 12, 0)])
-    expect([r.usesPass, r.rides]).toEqual([false, 12])
+    expect([r.held, r.rides]).toEqual([null, 12])
   })
   it('is true for a month of free taps only', () => {
-    expect(november(rides('臺北捷運', 10, 0)).usesPass).toBe(true)
+    expect(november(rides('臺北捷運', 10, 0)).held).not.toBeNull()
   })
 })
 

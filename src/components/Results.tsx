@@ -17,8 +17,15 @@ const SHELL = 'mx-auto max-w-6xl px-5 py-14'
 const yuan = (n: number) => `$${n.toLocaleString('en-US')}`
 
 function verdictOf(r: MonthReport): { title: string; body: ReactNode; good: boolean } {
-  if (r.usesPass)
-    return { title: '你這個月應該有用月票', body: '月票搭乘扣款是 0 元，紀錄看不出原價，所以沒辦法判斷月票有沒有回本。下面只計算另外付費的部分。', good: true }
+  if (r.held) {
+    const { pass, saving, cost, without, rides } = r.held
+    const good = saving >= 0
+    return {
+      title: good ? `月票划算，大約省了 ${yuan(saving)}` : `月票還沒回本，大約多花 ${yuan(-saving)}`,
+      body: `「${pass?.name ?? '月票'}」搭了 ${rides.length} 趟。沒買的話大約要花 ${yuan(without.net)}，現在是月票 ${yuan(cost)}${r.net ? `加另外付的 ${yuan(r.net)}` : ''}。票價是估算的，可以在下面修正。`,
+      good,
+    }
+  }
   if (!r.rides) return { title: '這個月沒有付費搭乘', body: '換一個月份看看，或確認查詢期間有涵蓋到。', good: true }
   if (r.best && r.best.saving > 0)
     return { title: `不太划算，改買月票可省 ${yuan(r.best.saving)}`, body: `「${r.best.pass.name}」${yuan(r.best.price)}，可以取代你 ${yuan(r.best.covered)} 的車資。`, good: false }
@@ -29,14 +36,14 @@ function verdictOf(r: MonthReport): { title: string; body: ReactNode; good: bool
   return { title: `拿回 ${yuan(r.rebateTotal)}`, body: '你選的縣市沒有收錄月票方案。', good: true }
 }
 
-function DailyChart({ report }: { report: MonthReport }) {
+function DailyChart({ report, estimated }: { report: MonthReport; estimated: boolean }) {
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(100, Math.ceil(Math.max(...report.daily.map((d) => d.amount)) / 50) * 50)
   const day = hover === null ? null : report.daily[hover]
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-lg font-bold">每天的車資</h3>
+        <h3 className="text-lg font-bold">{estimated ? '每天的車資（估算原價）' : '每天的車資'}</h3>
         <p className="num min-h-6 text-soft" aria-live="polite">
           {day ? `${Number(day.date.slice(5, 7))}/${Number(day.date.slice(8))}　${yuan(day.amount)}　${day.rides} 趟` : '點長條看當天金額'}
         </p>
@@ -79,8 +86,10 @@ function DailyChart({ report }: { report: MonthReport }) {
 
 export function Verdict({ report, months, month, setMonth, settings, update, demo }: { report: MonthReport; months: string[]; month: string; setMonth: (m: string) => void; settings: Settings; update: (s: Partial<Settings>) => void; demo: boolean }) {
   const verdict = verdictOf(report)
+  // On a pass, the charts show what the rides were worth.
+  const shown = report.held?.without ?? report
   const resident = report.passes.find((p) => p.pass.resident)?.pass.resident
-  const top = Math.max(1, ...report.byMode.map((m) => m.spend))
+  const top = Math.max(1, ...shown.byMode.map((m) => m.spend))
   return (
     <section id="verdict" aria-labelledby="verdict-title" className={SHELL}>
       <div className="mb-6 flex flex-wrap items-center gap-3">
@@ -113,7 +122,10 @@ export function Verdict({ report, months, month, setMonth, settings, update, dem
             <h2 id="verdict-title" className="text-3xl leading-tight font-black sm:text-5xl">{verdict.title}</h2>
             <p className="mt-3 max-w-2xl text-lg">{verdict.body}</p>
             <dl className="mt-8 grid gap-x-8 gap-y-5 pb-3 sm:grid-cols-3">
-              {([['付出車資', report.transit], ['拿回回饋', report.rebateTotal], ['實際花費', report.net]] as const).map(([label, value]) => (
+              {(report.held
+                ? ([['沒買月票約花', report.held.without.net], ['月票', report.held.cost], ['另外付費', report.net]] as const)
+                : ([['付出車資', report.transit], ['拿回回饋', report.rebateTotal], ['實際花費', report.net]] as const)
+              ).map(([label, value]) => (
                 <div key={label} className="border-l-4 border-white/50 pl-4">
                   <dt className="font-bold">{label}</dt>
                   <dd><Money value={value} className="text-5xl font-bold" /></dd>
@@ -122,11 +134,11 @@ export function Verdict({ report, months, month, setMonth, settings, update, dem
             </dl>
           </motion.div>
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-            <Reveal className="panel p-6"><DailyChart report={report} /></Reveal>
+            <Reveal className="panel p-6"><DailyChart report={shown} estimated={Boolean(report.held)} /></Reveal>
             <Reveal className="panel p-6" delay={0.08}>
-              <h3 className="text-lg font-bold">錢花在哪裡</h3>
+              <h3 className="text-lg font-bold">{report.held ? '車資落在哪裡（估算原價）' : '錢花在哪裡'}</h3>
               <ul className="mt-4 grid gap-4">
-                {report.byMode.map((m, i) => (
+                {shown.byMode.map((m, i) => (
                   <li key={m.mode} className="group">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="font-bold">{MODES[m.mode].label} <span className="num text-sm font-medium text-soft">{m.rides} {m.mode === 'other' ? '筆' : '趟'}</span></span>
@@ -221,10 +233,12 @@ export function Rebates({ report }: { report: MonthReport }) {
   )
 }
 
-export function Passes({ report, settings, update }: { report: MonthReport; settings: Settings; update: (s: Partial<Settings>) => void }) {
+export function Passes({ report: actual, settings, update }: { report: MonthReport; settings: Settings; update: (s: Partial<Settings>) => void }) {
+  const { held } = actual
+  const report = held?.without ?? actual
   const max = Math.max(1, report.net, ...report.passes.map((p) => report.net + -p.saving))
   const rows = [
-    { key: 'now', name: '照現在這樣搭', detail: '車資扣掉回饋', total: report.net, now: true },
+    { key: 'now', name: held ? '不買月票' : '照現在這樣搭', detail: held ? '估算車資扣掉回饋' : '車資扣掉回饋', total: report.net, now: true },
     ...report.passes.map((p) => ({
       key: p.pass.id,
       name: p.pass.name,
@@ -235,7 +249,7 @@ export function Passes({ report, settings, update }: { report: MonthReport; sett
   ].sort((a, b) => a.total - b.total)
   return (
     <section id="passes" aria-labelledby="passes-title" className={SHELL}>
-      <Heading id="passes" title="如果改買月票呢">用你 {monthLabel(report.month)}的搭乘紀錄，算出每種買法的整月花費。</Heading>
+      <Heading id="passes" title={held ? '換別種月票呢' : '如果改買月票呢'}>用你 {monthLabel(report.month)}的搭乘紀錄，算出每種買法的整月花費。</Heading>
       <Reveal className="panel p-6">
         <h3 className="text-lg font-bold">你主要在哪裡搭車？</h3>
         <div className="mt-3 mb-6 grid gap-2">
@@ -284,6 +298,7 @@ export function Rides({ report, settings, update }: { report: MonthReport; setti
     return filter === 'all' || (!isTopUp(t) && modeOf(t, settings.overrides) !== 'other')
   })
   const providers = [...new Map(report.transactions.filter((t) => !isTopUp(t)).map((t) => [t.provider, t])).values()]
+  const fares = new Map(report.held?.rides.map((r) => [r.t.id, r.fare - r.discount]))
   return (
     <section id="rides" aria-labelledby="rides-title" className={SHELL}>
       <Heading id="rides" title={`${monthLabel(report.month)}的每一次嗶`} />
@@ -313,7 +328,7 @@ export function Rides({ report, settings, update }: { report: MonthReport; setti
               <motion.li key={t.id} layout="position" initial={{ opacity: 0, x: -24 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} exit={{ opacity: 0, x: 24 }} whileHover={{ x: 6 }} className="flex items-center gap-4 border-b border-rule py-3 last:border-0">
                 <span className="num w-24 shrink-0 text-sm text-soft">{t.time.slice(5, 10).replace('-', '/')} {t.time.slice(11, 16)}</span>
                 <span className="min-w-0 flex-1"><b className="block truncate">{t.location || t.provider}</b><span className="block truncate text-sm text-soft">{isTopUp(t) ? t.kind : MODES[modeOf(t, settings.overrides)].label}　{t.provider}</span></span>
-                <span className="text-right"><b className={`num text-lg ${isTopUp(t) ? 'text-[#0a6b4e]' : ''}`}>{t.amount === 0 ? '' : isTopUp(t) ? '+' : '−'}{yuan(t.amount)}</b><span className="num block text-sm text-soft">餘額 {t.balance}</span></span>
+                <span className="text-right"><b className={`num text-lg ${isTopUp(t) ? 'text-[#0a6b4e]' : ''}`}>{t.amount === 0 ? '' : isTopUp(t) ? '+' : '−'}{yuan(t.amount)}</b><span className="num block text-sm text-soft">{fares.has(t.id) ? `原價約 ${yuan(fares.get(t.id)!)}` : `餘額 ${t.balance}`}</span></span>
               </motion.li>
             ))}
           </AnimatePresence>

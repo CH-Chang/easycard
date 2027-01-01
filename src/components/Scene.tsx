@@ -39,6 +39,7 @@ export function Backdrop() {
 
 const STATIONS = [
   { id: 'verdict', label: '划不划算' },
+  { id: 'held', label: '月票原價' },
   { id: 'rebates', label: '回饋級距' },
   { id: 'passes', label: '月票比較' },
   { id: 'rides', label: '搭乘明細' },

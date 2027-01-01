@@ -1,10 +1,11 @@
 import { addDays, addMonths, monthStart } from './dates'
 import type { CardHistory, Transaction } from './types'
 
-/** Made-up commuter: metro and bus on weekdays, a few trips on weekends. */
+/** Made-up commuter: metro and bus on weekdays, a few trips on weekends, and a pass two months ago. */
 export function demoHistory(today: string): CardHistory {
   const end = addDays(today, -1)
   const start = monthStart(addMonths(today.slice(0, 7), -3))
+  const passMonth = addMonths(today.slice(0, 7), -2)
   let seed = 7
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const rows: Omit<Transaction, 'id' | 'balance'>[] = []
@@ -12,8 +13,9 @@ export function demoHistory(today: string): CardHistory {
   let count = 0
   let total = 0
   const add = (date: string, time: string, location: string, provider: string, amount: number, kind = '扣款') => {
+    if (date.startsWith(passMonth) && /捷運|首都/.test(provider) && kind === '扣款') amount = 0
     const metro = provider === '臺北捷運'
-    if (metro) {
+    if (metro && kind === '扣款') {
       count += 1
       total += amount
     }
@@ -24,6 +26,7 @@ export function demoHistory(today: string): CardHistory {
       month = date.slice(0, 7)
       count = 0
       total = 0
+      if (month === passMonth) add(date, '07:00:00', '示範捷運站', '臺北捷運', 1200, '購買定期票')
     }
     const minute = () => String(10 + Math.floor(random() * 49))
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()

@@ -39,6 +39,12 @@ GitHub Actions tests, signs and publishes the release, and installed apps then o
 
 Rebate tiers and pass prices are in `src/lib/rules.ts`, last checked on 2026-12-26. Rules marked `confidence: 'check'` come from the media or old announcements, and the app says so.
 
+Station fares are in `src/lib/fares.json`, generated from the [TDX](https://tdx.transportdata.tw) open data of the Ministry of Transportation by `node scripts/fares.mjs`. Run it again when an operator changes its fares.
+
+### Rides on a monthly pass
+
+Pass rides cost 0 yuan in the history, so `src/lib/estimate.ts` estimates each fare from, in order: the fare the user picked, the card's full-fare counter, the station fare table, rides paid for earlier, and the basic fare. Estimates never enter the claim ledger.
+
 ## Copyright and terms
 
 Copyright © 2026 CH-Chang. All rights reserved. The source code is public for viewing and is not released under an open-source license.

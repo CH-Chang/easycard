@@ -5,6 +5,7 @@ import { About } from './components/About'
 import { Cards } from './components/Cards'
 import { Claims } from './components/Claims'
 import { ExitPrompt } from './components/ExitPrompt'
+import { HeldPassValue } from './components/HeldPass'
 import { Hero } from './components/Hero'
 import { Passes, Rebates, Rides, Verdict } from './components/Results'
 import { Backdrop, Gate, LineNav } from './components/Scene'
@@ -23,6 +24,7 @@ import { useStored } from './lib/stored'
 import type { CardHistory } from './lib/types'
 
 const SECTIONS = ['verdict', 'rebates', 'passes', 'rides']
+const PASS_SECTIONS = ['verdict', 'held', 'rebates', 'passes', 'rides']
 const DEFAULTS: Settings = { city: '台北市', resident: false, tpass: false, overrides: {} }
 
 interface Source { history: CardHistory; card: string; demo: boolean }
@@ -115,11 +117,12 @@ export default function App() {
         </div>
         {tab === 'query' && resultOpen && report && (
           <div className="pt-[calc(var(--inset-top)+4.5rem)]">
-            <LineNav ids={SECTIONS} />
+            <LineNav ids={report.held ? PASS_SECTIONS : SECTIONS} />
             <div className="mx-auto -mb-8 max-w-6xl px-5 pt-5">
               <Button tone="plain" onClick={toForm}><ArrowLeft aria-hidden size={18} />{demo ? '結束示範' : '查別張卡片'}</Button>
             </div>
             <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} settings={settings} update={update} demo={demo} />
+            <HeldPassValue report={report} settings={settings} update={update} />
             <Rebates report={report} />
             <Passes report={report} settings={settings} update={update} />
             <Rides key={report.month} report={report} settings={settings} update={update} />

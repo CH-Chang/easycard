@@ -20,6 +20,8 @@ export interface Transaction {
   kind: string
   location: string
   amount: number
+  /** Fare before a transfer discount, on rides with an estimated fare. */
+  full?: number
   balance: number
   /** Card counters printed on metro rows: rides and full fare so far. */
   tripCount: number

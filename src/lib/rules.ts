@@ -162,3 +162,35 @@ export const REGIONS = [
   { name: '南部', cities: ['嘉義市', '嘉義縣', '台南市', '高雄市', '屏東縣'] },
   { name: '東部離島', cities: ['宜蘭縣', '花蓮縣', '台東縣', '澎湖縣'] },
 ]
+
+/**
+ * Taipei Metro, New Taipei Metro and light rail with Taipei and New Taipei buses,
+ * within 60 minutes either way, adult cards. A fixed amount, not half the fare.
+ */
+export const TRANSFER_DISCOUNT = 8
+export const TRANSFER_SOURCE = 'https://www.metro.taipei/cp.aspx?n=CEF54168B23F73B4&s=9C19A1790ED1E5B4'
+
+export interface BusFare {
+  /** Adult fare by card: for one section, or within the basic distance. */
+  price: number
+  by: 'section' | 'distance'
+  confidence: 'ok' | 'check'
+}
+
+/** City buses, checked 2027-01-01. `check` is from an operator, the media or a search summary. */
+const BUS_FARES: Record<string, BusFare> = {
+  台北市: { price: 15, by: 'section', confidence: 'ok' },
+  新北市: { price: 15, by: 'section', confidence: 'ok' },
+  高雄市: { price: 15, by: 'section', confidence: 'ok' },
+  桃園市: { price: 18, by: 'distance', confidence: 'check' },
+  台中市: { price: 15, by: 'distance', confidence: 'check' },
+  台南市: { price: 18, by: 'distance', confidence: 'check' },
+  新竹市: { price: 15, by: 'section', confidence: 'check' },
+  宜蘭縣: { price: 15, by: 'distance', confidence: 'check' },
+}
+
+export function busFare(city: string, resident: boolean): BusFare {
+  const fare = BUS_FARES[city] ?? { price: 15, by: 'distance', confidence: 'check' }
+  // Taichung residents ride the first 10 km free, so a pass saves them nothing there.
+  return city === '台中市' && resident ? { ...fare, price: 0 } : fare
+}
