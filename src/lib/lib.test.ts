@@ -139,6 +139,20 @@ describe('held pass', () => {
     const held = month(...week, tap('05 08:00', '首都客運', '307'), tap('05 08:20', '首都客運', '307'), metro('05 09:00', '市政府'), metro('05 18:00', '江子翠'), tap('05 18:10', '首都客運', '307'))
     expect(held.rides.slice(6).map((r) => [r.fare, r.discount])).toEqual([[15, 0], [30, 8], [30, 0], [15, 8]])
   })
+  it('takes the discount off whichever leg comes second, and names the first', () => {
+    const leg = (held: ReturnType<typeof month>) => held.all.slice(0, 2).map((r) => [r.mode, r.fare - r.discount, r.after?.mode])
+    expect(leg(month(...week, metro('05 09:00', '市政府'), tap('05 09:10', '首都客運', '307')))).toEqual([['bus', 7, 'metro'], ['metro', 30, undefined]])
+    expect(leg(month(...week, tap('05 08:30', '首都客運', '307'), metro('05 09:00', '市政府')))).toEqual([['metro', 22, 'bus'], ['bus', 15, undefined]])
+  })
+  it('lets single rides be corrected', () => {
+    const rows = [...week, metro('05 09:00', '市政府'), tap('05 09:10', '首都客運', '307'), tap('06 09:10', '首都客運', '307')].reverse()
+    const of = (fixes: Settings['fixes']) => november(rows, { fixes }).held!
+    const bus = (held: ReturnType<typeof of>) => held.rides.filter((r) => r.mode === 'bus').map((r) => r.fare - r.discount)
+    expect(bus(of({}))).toEqual([7, 15])
+    expect(bus(of({ '05 09:10': { fare: 30 } }))).toEqual([22, 15])
+    expect(bus(of({ '05 09:10': { transfer: false }, '06 09:10': { transfer: true } }))).toEqual([15, 7])
+    expect(of({ '05 09:10': { fare: 0 } }).without.transit).toBe(of({}).without.transit - 7)
+  })
   it('prefers the counter on the card', () => {
     const counted = [1, 2, 3, 4, 5, 6].map((n) => metro(`0${n} 09:00`, '市政府', { tripCount: n, tripAmount: n * 35 }))
     expect(month(...counted).rides.map((r) => [r.fare, r.source])).toEqual(Array(6).fill([35, 'counter']))

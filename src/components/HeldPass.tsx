@@ -1,18 +1,13 @@
-import type { MonthReport, Settings } from '../lib/analyze'
+import { useState } from 'react'
+import type { Fixes, MonthReport, Settings } from '../lib/analyze'
 import { lineOf, type FareSource, type Ride } from '../lib/estimate'
 import { monthLabel } from '../lib/dates'
 import { busFare, PASSES, TRANSFER_DISCOUNT, TRANSFER_SOURCE } from '../lib/rules'
 import { MODES } from '../lib/types'
+import { isRoad, RideList, SOURCES } from './RideList'
 import { Select } from './Select'
-import { Heading, Money, Reveal } from './ui'
+import { Heading, Money, Reveal, Segmented } from './ui'
 
-const SOURCES: Record<FareSource, string> = {
-  chosen: '你選的票價',
-  counter: '卡片累計金額',
-  table: '官方票價表',
-  history: '你以前付過的票價',
-  base: '基本票價，可能偏低',
-}
 const yuan = (n: number) => `$${n.toLocaleString('en-US')}`
 
 /** Rides with the same line, start and fare source, most expensive first. */
@@ -29,7 +24,8 @@ function groupsOf(rides: Ride[]) {
 }
 
 /** What the 0 yuan rides of a pass would have cost, with the guesses open to correction. */
-export function HeldPassValue({ report, settings, update }: { report: MonthReport; settings: Settings; update: (s: Partial<Settings>) => void }) {
+export function HeldPassValue({ report, settings, update, setFixes }: { report: MonthReport; settings: Settings; update: (s: Partial<Settings>) => void; setFixes: (change: (all: Fixes) => Fixes) => void }) {
+  const [view, setView] = useState<'rides' | 'lines'>('rides')
   const held = report.held
   if (!held) return null
   const bus = busFare(settings.city, settings.resident)
@@ -59,10 +55,11 @@ export function HeldPassValue({ report, settings, update }: { report: MonthRepor
             </div>
           ))}
         </dl>
-        <ul className="mt-6">
+        <div className="my-6 max-w-xs"><Segmented label="列出方式" value={view} onChange={setView} options={[{ value: 'rides', label: '逐筆' }, { value: 'lines', label: '按路線' }]} /></div>
+        {view === 'rides' ? <RideList rides={held.all} bus={bus} setFixes={setFixes} /> : <ul>
           {groupsOf(held.rides).map(({ key, ride, count, total }) => {
             const line = lineOf(ride.t)
-            const road = ride.mode === 'bus' || ride.mode === 'intercity'
+            const road = isRoad(ride)
             const { [line]: chosen, ...rest } = settings.fares ?? {}
             const options = [{ value: 'auto', label: '自動估算' }, ...fares, ...(chosen !== undefined && !fares.some((f) => f.value === String(chosen)) ? [{ value: String(chosen), label: yuan(chosen) }] : [])]
             const place = ride.t.location || ride.t.provider
@@ -74,9 +71,9 @@ export function HeldPassValue({ report, settings, update }: { report: MonthRepor
               </li>
             )
           })}
-        </ul>
+        </ul>}
         <p className="mt-5 text-sm text-soft">
-          這些是估算，不是實際扣款。紀錄只有出站站名，起站是用同系統的前一次出站推測。公車看不出搭了幾段，所以先看你以前在同路線付過多少，沒有就算一段；不對的話請自己選。忘記刷上車或下車也算一趟。捷運與雙北公車 60 分鐘內轉乘，第二段<a className="link" href={TRANSFER_SOURCE} target="_blank" rel="noreferrer">折 {TRANSFER_DISCOUNT} 元</a>；其他縣市的轉乘優惠沒有計入。一律以全票計算，票價表來自交通部 TDX。
+          這些是估算，不是實際扣款。紀錄只有出站站名，起站是用同系統的前一次出站推測。公車看不出搭了幾段，所以先看你以前在同路線付過多少，沒有就算一段；不對的話可以勾選幾趟一起改，或按路線改。逐筆的調整在查詢別張卡或關閉 App 後會清除。忘記刷上車或下車也算一趟。捷運與雙北公車 60 分鐘內轉乘，第二段<a className="link" href={TRANSFER_SOURCE} target="_blank" rel="noreferrer">折 {TRANSFER_DISCOUNT} 元</a>；其他縣市的轉乘優惠沒有計入。一律以全票計算，票價表來自交通部 TDX。
           {bus.confidence === 'check' && ` ${settings.city}的公車票價不是查自官方公告，請自行確認。`}
           {settings.city === '台中市' && settings.resident && ' 台中市民公車 10 公里內免費，所以預設 0 元。'}
         </p>

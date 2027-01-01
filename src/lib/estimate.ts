@@ -4,10 +4,10 @@ import { busFare, TRANSFER_DISCOUNT } from './rules'
 import type { Mode, Transaction } from './types'
 
 /**
- * Where a fare comes from, best first: picked by the user, the full-fare counter
+ * Where a fare comes from, best first: set on the ride or its line by the user, the full-fare counter
  * on the card, the operator's fare table, rides paid earlier, or the lowest fare.
  */
-export type FareSource = 'chosen' | 'counter' | 'table' | 'history' | 'base'
+export type FareSource = 'fixed' | 'chosen' | 'counter' | 'table' | 'history' | 'base'
 
 export interface Ride {
   /** The tap that carries the fare. */
@@ -22,11 +22,16 @@ export interface Ride {
   boarding: number
   discount: number
   source: FareSource | 'paid'
+  /** The ride before a transfer. The discount is always on the second leg. */
+  after?: Ride
   /** Station the ride is taken to have started from. */
   from?: string
 }
 
-export interface FareSettings { city: string; resident: boolean; fares?: Record<string, number> }
+/** What the user corrected on one ride. */
+export interface RideFix { fare?: number; transfer?: boolean }
+
+export interface FareSettings { city: string; resident: boolean; fares?: Record<string, number>; fixes?: Record<string, RideFix> }
 
 export const lineOf = (t: Pick<Transaction, 'provider' | 'location'>) => `${t.provider}|${t.location}`
 
@@ -120,11 +125,13 @@ export function estimateRides(rows: { t: Transaction; mode: Mode }[], settings: 
   const paid = new Map<string, number[]>()
   rides.forEach((ride, i) => {
     ride.discount = discountAfter(rides[i - 1], ride)
+    if (ride.discount) ride.after = rides[i - 1]
     if (ride.free) return
     const key = lineOf(ride.t)
     // Less than the lowest fare means the discount was given.
     const discounted = ride.boarding < lowest(ride.mode, settings)
     paid.set(key, [...(paid.get(key) ?? []), ride.fare + (discounted ? ride.discount : 0)])
+    // What was really paid already has the discount in it.
     ride.discount = 0
   })
 
@@ -134,15 +141,17 @@ export function estimateRides(rows: { t: Transaction; mode: Mode }[], settings: 
     const before = last.get(mode)
     last.set(mode, t)
     if (!ride.free) continue
+    const fix = settings.fixes?.[t.id]
+    if (fix?.transfer !== undefined) ride.discount = fix.transfer ? TRANSFER_DISCOUNT : 0
     const set = (fare: number | null | undefined, source: FareSource) => {
       if (fare == null) return false
       Object.assign(ride, { fare, source, discount: Math.min(fare, ride.discount) })
       return true
     }
-    if (set(settings.fares?.[lineOf(t)], 'chosen')) continue
+    const table = before && !ROAD.includes(mode) ? stationFare(mode, before.location, t.location) : null
+    if (table) ride.from = before!.location
+    if (set(fix?.fare, 'fixed') || set(settings.fares?.[lineOf(t)], 'chosen')) continue
     if (!ROAD.includes(mode)) {
-      const table = before ? stationFare(mode, before.location, t.location) : null
-      if (table) ride.from = before!.location
       const follows = t.tripCount === 1 ? 0 : before && t.tripCount > 1 && t.tripCount === before.tripCount + 1 ? before.tripAmount : null
       const counted = follows === null ? 0 : t.tripAmount - follows
       if (counted > 0 && counted <= COUNTER_LIMIT && set(counted, 'counter')) continue

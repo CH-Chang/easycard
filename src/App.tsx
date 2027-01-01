@@ -13,7 +13,7 @@ import { Scan } from './components/Scan'
 import { TabBar, type Tab } from './components/TabBar'
 import { Button } from './components/ui'
 import { UpdateCard, useUpdater } from './components/Update'
-import { analyzeMonth, monthsOf, type Settings } from './lib/analyze'
+import { analyzeMonth, monthsOf, type Fixes, type Settings } from './lib/analyze'
 import { addMonths, taipeiToday } from './lib/dates'
 import { demoHistory } from './lib/demo'
 import { useBack } from './lib/back'
@@ -44,10 +44,11 @@ export default function App() {
   const scan = hasNfc ? () => setScanning(true) : undefined
   const [gate, setGate] = useState(0)
   const [settings, setSettings] = useStored('easycard.settings', DEFAULTS)
+  const [fixes, setFixes] = useState<Fixes>({})
   const [saved, setSaved] = useStored<LedgerEntry[]>('easycard.claims', [])
   const [demoLedger, setDemoLedger] = useState<LedgerEntry[]>([])
 
-  const reports = useMemo(() => (source ? monthsOf(source.history).map((m) => analyzeMonth(source.history, m, settings)) : []), [source, settings])
+  const reports = useMemo(() => (source ? monthsOf(source.history).map((m) => analyzeMonth(source.history, m, { ...settings, fixes })) : []), [source, settings, fixes])
   const report = reports.find((r) => r.month === month) ?? reports[0]
   const demo = source?.demo ?? false
   const ledger = demo ? demoLedger : saved
@@ -65,6 +66,7 @@ export default function App() {
     // Swap the page while the gate is closed.
     setTimeout(() => {
       setSource(next)
+      setFixes({})
       setMonth(months.includes(previous) ? previous : months[0])
       setShowResult(true)
       scrollTo(0, 0)
@@ -122,7 +124,7 @@ export default function App() {
               <Button tone="plain" onClick={toForm}><ArrowLeft aria-hidden size={18} />{demo ? '結束示範' : '查別張卡片'}</Button>
             </div>
             <Verdict report={report} months={reports.map((r) => r.month)} month={report.month} setMonth={setMonth} settings={settings} update={update} demo={demo} />
-            <HeldPassValue report={report} settings={settings} update={update} />
+            <HeldPassValue key={`held${report.month}`} report={report} settings={settings} update={update} setFixes={setFixes} />
             <Rebates report={report} />
             <Passes report={report} settings={settings} update={update} />
             <Rides key={report.month} report={report} settings={settings} update={update} />

@@ -1,9 +1,12 @@
 import { addDays, addMonths, daysBetween, monthEnd, monthStart } from './dates'
-import { estimateRides, type Ride } from './estimate'
+import { estimateRides, type Ride, type RideFix } from './estimate'
 import { PASSES, SCHEMES, TPASS_CAP, type Pass, type Scheme } from './rules'
 import type { CardHistory, Mode, Transaction } from './types'
 
 export type Overrides = Record<string, Mode>
+
+/** Corrections to single rides, by transaction id. */
+export type Fixes = Record<string, RideFix>
 
 export interface Settings {
   city: string
@@ -14,6 +17,8 @@ export interface Settings {
   pass?: string
   /** Fares the user picked for a line, by `lineOf`. */
   fares?: Record<string, number>
+  /** Kept in memory only, like the rides themselves. */
+  fixes?: Fixes
 }
 
 const BUS =
@@ -91,7 +96,10 @@ export interface HeldPass {
   /** Days of the month the pass was in use, and the share of its price for them. */
   days: number
   cost: number
+  /** Rides on the pass. */
   rides: Ride[]
+  /** Every ride of the month, paid ones too, newest first. */
+  all: Ride[]
   /** The same month had every ride been paid for. */
   without: MonthReport
   /** Positive when the pass paid off. */
@@ -179,7 +187,7 @@ function heldPass(history: CardHistory, month: string, settings: Settings, actua
     const ride = fares.get(t.id)
     return ride ? { ...t, amount: ride.fare - ride.discount, full: ride.fare } : t
   })
-  return { pass, days, cost, rides, without, saving: without.net - actual.net - cost }
+  return { pass, days, cost, rides, all: all.toReversed(), without, saving: without.net - actual.net - cost }
 }
 
 export function analyzeMonth(history: CardHistory, month: string, settings: Settings): MonthReport {
