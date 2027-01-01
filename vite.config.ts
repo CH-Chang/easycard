@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
 import { version } from './package.json'
 
-const SITE = 'https://ezweb.easycard.com.tw'
+const SITE = 'https://masweb.easycard.com.tw'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -12,7 +12,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // Stands in for the app's native requests while developing in a browser.
-    proxy: { '/search': { target: SITE, changeOrigin: true, headers: { origin: SITE, referer: `${SITE}/search/CardSearch.php` } } },
+    proxy: { '/CardSearch': { target: SITE, changeOrigin: true, headers: { origin: SITE, referer: `${SITE}/CardSearch/search` } } },
   },
   test: { environment: 'jsdom' },
 })

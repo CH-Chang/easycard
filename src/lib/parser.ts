@@ -1,6 +1,6 @@
 import type { CardHistory, Transaction } from './types'
 
-const STATIC_ALERTS = ['請輸入正確起迄日期', '語音播放次數已達上限', '系統忙碌中，請重新載入驗證碼後再試', '驗證失敗，請稍後再試']
+const STATIC_ALERTS = ['請輸入正確起迄日期', '語音播放次數已達上限', '系統忙碌中，請重新載入驗證碼後再試', '驗證失敗，請稍後再試', '系統回傳格式異常，請稍後再試']
 
 export class ParseError extends Error {}
 
